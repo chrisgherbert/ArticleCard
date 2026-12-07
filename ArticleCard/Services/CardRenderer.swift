@@ -44,6 +44,8 @@ public final class CardRenderer: NSObject, WKNavigationDelegate {
         public let headlineTruncated: Bool
         /// Where each element ended up, in template pixels from the top left of the canvas.
         public let rects: [CardElement: CGRect]
+        /// The card itself, inside the canvas.
+        public let cardRect: CGRect
         /// The text size each element was drawn at, in template pixels.
         public let sizes: [CardElement: Double]
         /// The canvas in template pixels (the image is this at `exportScale`).
@@ -78,7 +80,9 @@ public final class CardRenderer: NSObject, WKNavigationDelegate {
             if let s = fit.sizes?[element.rawValue] { sizes[element] = s }
         }
         return Output(image: image, png: png, droppedSubhead: fit.droppedSubhead,
-                      headlineSize: fit.size, headlineTruncated: fit.truncated, rects: rects, sizes: sizes,
+                      headlineSize: fit.size, headlineTruncated: fit.truncated, rects: rects,
+                      cardRect: (fit.rects?["card"]).flatMap { $0.count == 4 ? CGRect(x: $0[0], y: $0[1], width: $0[2], height: $0[3]) : nil } ?? .zero,
+                      sizes: sizes,
                       canvas: CGSize(width: image.width / Self.exportScale, height: image.height / Self.exportScale))
     }
 
@@ -390,6 +394,8 @@ public final class CardRenderer: NSObject, WKNavigationDelegate {
         rects[id] = [r.left, r.top, r.width, r.height];
         sizes[id] = parseFloat(getComputedStyle(e).fontSize);
       });
+      var card = document.querySelector('.card');
+      if (card) { var c = card.getBoundingClientRect(); rects.card = [c.left, c.top, c.width, c.height]; }
       return JSON.stringify({ size: Math.round(size), droppedSubhead: dropped, truncated: truncated, rects: rects, sizes: sizes });
     })()
     """#

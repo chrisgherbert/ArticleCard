@@ -79,52 +79,150 @@ struct CardEditorView: View {
     }
 }
 
-/// Lets each part of the card be dragged to a new place. Sits exactly over the preview image.
+/// Lets each part of the card be dragged to a new place, with guides that appear when it
+/// lines up with the card or with another part. Sits exactly over the preview image.
 private struct ElementDragLayer: View {
     @EnvironmentObject private var model: AppModel
     @State private var hovered: CardElement?
-    @State private var dragging: CardElement?
+    @State private var drag: ActiveDrag?
+
+    /// Everything fixed at the moment a drag starts, in template pixels.
+    private struct ActiveDrag {
+        var element: CardElement
+        var startRect: CGRect
+        var xTargets: [CGFloat]
+        var yTargets: [CGFloat]
+        var rect: CGRect
+        var xGuides: [CGFloat] = []
+        var yGuides: [CGFloat] = []
+    }
 
     /// Smaller things first, so the credit under the photo can be picked on its own.
     private static let pickOrder: [CardElement] = [.credit, .logo, .subhead, .headline, .image, .meta]
+    /// How close, in screen points, an edge must come to a guide before it snaps.
+    private static let snapDistance: CGFloat = 6
+    private static let guideColor = Color(red: 1, green: 0.2, blue: 0.55)
 
     var body: some View {
         GeometryReader { geo in
             let scale = geo.size.width / max(model.canvasSize.width, 1)
             ZStack(alignment: .topLeading) {
                 Color.clear
-                if let element = dragging ?? hovered, let rect = model.elementRects[element] {
-                    RoundedRectangle(cornerRadius: 3)
-                        .strokeBorder(Color.accentColor, style: StrokeStyle(lineWidth: 1.5, dash: dragging == nil ? [5, 4] : []))
-                        .frame(width: rect.width * scale + 8, height: rect.height * scale + 8)
-                        .offset(x: rect.minX * scale - 4, y: rect.minY * scale - 4)
-                        .allowsHitTesting(false)
+                if let drag {
+                    guides(drag, scale: scale, size: geo.size)
+                    outline(drag.rect, scale: scale, dashed: false)
+                } else if let hovered, let rect = model.elementRects[hovered] {
+                    outline(rect, scale: scale, dashed: true)
                 }
             }
             .contentShape(Rectangle())
             .onContinuousHover { phase in
-                guard dragging == nil else { return }
+                guard drag == nil else { return }
                 if case .active(let point) = phase { hovered = element(at: point, scale: scale) } else { hovered = nil }
             }
             .gesture(
                 DragGesture(minimumDistance: 3)
-                    .onChanged { drag in
-                        if dragging == nil { dragging = element(at: drag.startLocation, scale: scale) }
-                        guard let dragging else { return }
-                        model.move(dragging, by: CGSize(width: drag.translation.width / scale, height: drag.translation.height / scale))
+                    .onChanged { gesture in
+                        if drag == nil { drag = begin(at: gesture.startLocation, scale: scale) }
+                        guard var active = drag else { return }
+                        var delta = CGSize(width: gesture.translation.width / scale, height: gesture.translation.height / scale)
+                        active.xGuides = []
+                        active.yGuides = []
+                        // Holding Command moves freely, without snapping.
+                        if !NSEvent.modifierFlags.contains(.command) {
+                            let reach = Self.snapDistance / scale
+                            let moved = active.startRect.offsetBy(dx: delta.width, dy: delta.height)
+                            if let snap = Self.snap([moved.minX, moved.midX, moved.maxX], to: active.xTargets, within: reach) {
+                                delta.width += snap.shift
+                                active.xGuides = snap.lines
+                            }
+                            if let snap = Self.snap([moved.minY, moved.midY, moved.maxY], to: active.yTargets, within: reach) {
+                                delta.height += snap.shift
+                                active.yGuides = snap.lines
+                            }
+                        }
+                        active.rect = active.startRect.offsetBy(dx: delta.width, dy: delta.height)
+                        drag = active
+                        model.move(active.element, by: delta)
                     }
                     .onEnded { _ in
-                        if let dragging { model.finishMove(dragging) }
-                        dragging = nil
+                        if let drag { model.finishMove(drag.element) }
+                        drag = nil
                     }
             )
-            .help("Drag the logo, headline, subhead, photo, credit or byline to move it.")
+            .help("Drag the logo, headline, subhead, photo, credit or byline to move it. Guides show when it lines up; hold Command to move freely.")
         }
+    }
+
+    private func outline(_ rect: CGRect, scale: CGFloat, dashed: Bool) -> some View {
+        RoundedRectangle(cornerRadius: 3)
+            .strokeBorder(Color.accentColor, style: StrokeStyle(lineWidth: 1.5, dash: dashed ? [5, 4] : []))
+            .frame(width: rect.width * scale + 8, height: rect.height * scale + 8)
+            .offset(x: rect.minX * scale - 4, y: rect.minY * scale - 4)
+            .allowsHitTesting(false)
+    }
+
+    /// Guide lines run the full height or width of the card.
+    private func guides(_ drag: ActiveDrag, scale: CGFloat, size: CGSize) -> some View {
+        let card = model.cardRect.isEmpty ? CGRect(origin: .zero, size: model.canvasSize) : model.cardRect
+        return ZStack(alignment: .topLeading) {
+            ForEach(drag.xGuides, id: \.self) { x in
+                Rectangle().fill(Self.guideColor)
+                    .frame(width: 1, height: card.height * scale)
+                    .offset(x: x * scale - 0.5, y: card.minY * scale)
+            }
+            ForEach(drag.yGuides, id: \.self) { y in
+                Rectangle().fill(Self.guideColor)
+                    .frame(width: card.width * scale, height: 1)
+                    .offset(x: card.minX * scale, y: y * scale - 0.5)
+            }
+        }
+        .frame(width: size.width, height: size.height, alignment: .topLeading)
+        .allowsHitTesting(false)
     }
 
     private func element(at point: CGPoint, scale: CGFloat) -> CardElement? {
         let spot = CGPoint(x: point.x / scale, y: point.y / scale)
         return Self.pickOrder.first { model.elementRects[$0]?.insetBy(dx: -6, dy: -6).contains(spot) ?? false }
+    }
+
+    /// Picks the element under the pointer and collects what it can line up with: the card's
+    /// centre and edges, the other parts' edges and centres, and its own place in the template.
+    private func begin(at point: CGPoint, scale: CGFloat) -> ActiveDrag? {
+        guard let element = element(at: point, scale: scale), let rect = model.elementRects[element] else { return nil }
+        var xs: [CGFloat] = [], ys: [CGFloat] = []
+        let card = model.cardRect
+        if !card.isEmpty {
+            xs += [card.minX, card.midX, card.maxX]
+            ys += [card.minY, card.midY, card.maxY]
+        }
+        for (other, r) in model.elementRects where other != element {
+            xs += [r.minX, r.midX, r.maxX]
+            ys += [r.minY, r.midY, r.maxY]
+        }
+        let offset = model.options.offsets[element] ?? CardOffset()
+        let home = rect.offsetBy(dx: -offset.x, dy: -offset.y)
+        xs += [home.minX, home.midX, home.maxX]
+        ys += [home.minY, home.midY, home.maxY]
+        hovered = nil
+        return ActiveDrag(element: element, startRect: rect, xTargets: xs, yTargets: ys, rect: rect)
+    }
+
+    /// The smallest shift that puts one of `edges` on one of `targets`, and every target line
+    /// the element then sits on.
+    private static func snap(_ edges: [CGFloat], to targets: [CGFloat], within reach: CGFloat) -> (shift: CGFloat, lines: [CGFloat])? {
+        var best: CGFloat?
+        for edge in edges {
+            for target in targets where abs(target - edge) <= reach && abs(target - edge) < abs(best ?? .infinity) {
+                best = target - edge
+            }
+        }
+        guard let shift = best else { return nil }
+        var lines: [CGFloat] = []
+        for target in targets where edges.contains(where: { abs($0 + shift - target) < 0.5 }) {
+            if !lines.contains(where: { abs($0 - target) < 0.5 }) { lines.append(target) }
+        }
+        return (shift, lines)
     }
 }
 

@@ -17,6 +17,7 @@ final class AppModel: ObservableObject {
     @Published private(set) var preview: NSImage?
     /// Where each element sits in the preview and how big its text is, from the last render.
     @Published private(set) var elementRects: [CardElement: CGRect] = [:]
+    @Published private(set) var cardRect = CGRect.zero
     @Published private(set) var elementSizes: [CardElement: Double] = [:]
     @Published private(set) var canvasSize = CGSize(width: 1600, height: 900)
     @Published private(set) var previewFile: URL?
@@ -348,6 +349,7 @@ final class AppModel: ObservableObject {
         guard let (output, warnings) = try? await pipeline.render(card, options: options), !Task.isCancelled else { return }
         preview = NSImage(cgImage: output.image, size: output.canvas)
         elementRects = output.rects
+        cardRect = output.cardRect
         elementSizes = output.sizes
         canvasSize = output.canvas
         logoMessages = warnings

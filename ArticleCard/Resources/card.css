@@ -234,7 +234,6 @@ figure {
 .layer-meta {
   flex: none;
   padding-top: 20px;
-  border-top: 2px solid var(--rule);
   font-family: var(--meta-font, var(--body-font));
   font-size: var(--meta-size, 25px);
   line-height: 1.2;
@@ -259,7 +258,6 @@ figure {
 */
 [data-only] .layer { visibility: hidden; }
 [data-only] .card { background: transparent; box-shadow: none; }
-[data-only] .layer-meta { border-top-color: transparent; }
 [data-only="background"] .card { visibility: visible; background: var(--card-bg); box-shadow: var(--shadow); }
 [data-only="logo"] .layer-logo,
 [data-only="headline"] .layer-headline,
@@ -267,4 +265,3 @@ figure {
 [data-only="image"] .layer-image,
 [data-only="credit"] .layer-credit,
 [data-only="meta"] .layer-meta { visibility: visible; }
-[data-only="meta"] .layer-meta { border-top-color: var(--rule); }
