@@ -1,0 +1,215 @@
+/*
+  Card styles. The canvas is 1600 x 900 CSS pixels and is exported at 2x (3200 x 1800).
+  The app sets these variables before drawing:
+    --headline-font, --headline-weight, --headline-style, --body-font, --body-weight
+    --headline-size   chosen by the auto-fit step, between --headline-max and --headline-min
+*/
+
+:root {
+  --card-width: 1408px;
+  --card-height: 792px;           /* 16:9 */
+  --card-radius: 36px;
+  --pad-x: 84px;
+  --pad-top: 60px;
+  --pad-bottom: 52px;
+
+  --headline-max: 92;             /* px, read by the auto-fit step */
+  --headline-min: 40;             /* px */
+  --headline-lines: 4;            /* most lines before the headline shrinks or truncates */
+  --subhead-lines: 3;
+  --image-height: 262px;
+}
+
+/* A card with an image has less room for text. */
+.has-image {
+  --headline-max: 60;
+  --headline-min: 34;
+  --headline-lines: 3;
+  --subhead-lines: 2;
+}
+
+/* Colours. Both themes share everything else. */
+.theme-light {
+  --card-bg: #ffffff;
+  --text: #121212;
+  --text-soft: #3d3d3d;
+  --text-muted: #6b6b6b;
+  --rule: #e3e3e3;
+  --shadow: 0 14px 36px rgba(0, 0, 0, 0.30), 0 2px 8px rgba(0, 0, 0, 0.18);
+}
+.theme-dark {
+  --card-bg: #131313;
+  --text: #f4f4f4;
+  --text-soft: #cfcfcf;
+  --text-muted: #9a9a9a;
+  --rule: #303030;
+  --shadow: 0 14px 36px rgba(0, 0, 0, 0.50), 0 2px 8px rgba(0, 0, 0, 0.35);
+}
+
+html, body {
+  margin: 0;
+  width: 1600px;
+  height: 900px;
+  overflow: hidden;
+  background: transparent;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+.canvas {
+  width: 1600px;
+  height: 900px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.card {
+  box-sizing: border-box;
+  width: var(--card-width);
+  height: var(--card-height);
+  padding: var(--pad-top) var(--pad-x) var(--pad-bottom);
+  border-radius: var(--card-radius);
+  background: var(--card-bg);
+  box-shadow: var(--shadow);
+  color: var(--text);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+/* Logo */
+.layer-logo {
+  flex: none;
+  height: 60px;
+  display: flex;
+  align-items: center;
+}
+.logo {
+  display: block;
+  max-height: 60px;
+  max-width: 560px;
+  object-fit: contain;
+  object-position: left center;
+}
+.logo-text {
+  font-family: var(--headline-font);
+  font-weight: 700;
+  font-size: 40px;
+  letter-spacing: -0.01em;
+}
+
+/* Headline, subhead and image sit together, centred in the space that is left. */
+.main {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 26px 0;
+}
+.stack {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+h1 {
+  margin: 0;
+  font-family: var(--headline-font);
+  font-weight: var(--headline-weight, 700);
+  font-style: var(--headline-style, normal);
+  font-size: var(--headline-size, 72px);
+  line-height: 1.1;
+  letter-spacing: -0.012em;
+  text-wrap: balance;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: var(--headline-lines);
+  overflow: hidden;
+  padding-bottom: 0.08em;         /* keeps descenders out of the clip */
+}
+
+#subhead {
+  margin: 0;
+  font-family: var(--body-font);
+  font-weight: var(--body-weight, 400);
+  font-size: 31px;
+  line-height: 1.32;
+  color: var(--text-soft);
+  text-wrap: pretty;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: var(--subhead-lines);
+  overflow: hidden;
+}
+.has-image #subhead {
+  font-size: 26px;
+}
+
+figure {
+  margin: 4px 0 0;
+}
+.image-slot {
+  height: var(--image-height);
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--rule);
+}
+.image-slot img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 30%;
+}
+.layer-credit {
+  margin-top: 8px;
+  font-family: var(--body-font);
+  font-size: 17px;
+  line-height: 1.2;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Byline and date on one line */
+.layer-meta {
+  flex: none;
+  padding-top: 20px;
+  border-top: 2px solid var(--rule);
+  font-family: var(--body-font);
+  font-size: 25px;
+  line-height: 1.2;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.byline {
+  color: var(--text);
+  font-weight: 600;
+}
+.byline + .date::before {
+  content: "\00B7";
+  margin: 0 0.55em;
+  font-weight: 400;
+}
+
+/*
+  PSD export: the app sets data-only="<layer>" on <body> and photographs the card once
+  per layer. Everything except that layer is hidden but still takes up its space.
+*/
+[data-only] .layer { visibility: hidden; }
+[data-only] .card { background: transparent; box-shadow: none; }
+[data-only] .layer-meta { border-top-color: transparent; }
+[data-only="background"] .card { visibility: visible; background: var(--card-bg); box-shadow: var(--shadow); }
+[data-only="logo"] .layer-logo,
+[data-only="headline"] .layer-headline,
+[data-only="subhead"] .layer-subhead,
+[data-only="image"] .layer-image,
+[data-only="credit"] .layer-credit,
+[data-only="meta"] .layer-meta { visibility: visible; }
+[data-only="meta"] .layer-meta { border-top-color: var(--rule); }

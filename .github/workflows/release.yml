@@ -1,0 +1,114 @@
+# Builds the app, publishes a GitHub Release with the .dmg, and updates the Sparkle feed.
+#
+# Runs only when a version tag (v1.2.3) is pushed. It never runs for pull requests, so code
+# from a fork can never reach the signing key. Protect v* tags and the "release" environment
+# in the repository settings so only named maintainers can trigger it.
+#
+# Repository setup (Settings > Secrets and variables > Actions):
+#   variable SPARKLE_PUBLIC_ED_KEY   public key printed by Sparkle's generate_keys
+#   secret   SPARKLE_PRIVATE_KEY     private key exported with `generate_keys -x` (keep one offline backup)
+# Optional, to sign with a Developer ID and notarise (leave unset to ship unsigned):
+#   secrets  DEVELOPER_ID_P12_BASE64, DEVELOPER_ID_P12_PASSWORD, DEVELOPER_ID_IDENTITY,
+#            NOTARY_APPLE_ID, NOTARY_TEAM_ID, NOTARY_PASSWORD
+name: Release
+
+on:
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: macos-15
+    environment: release
+    timeout-minutes: 45
+    steps:
+      # Third-party actions are pinned to a full commit, not a moving tag.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Version from tag
+        run: |
+          echo "VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+          echo "BUILD_NUMBER=$(git rev-list --count HEAD)" >> "$GITHUB_ENV"
+
+      - name: Test
+        run: scripts/test.sh
+
+      - name: Import Developer ID certificate (optional)
+        env:
+          P12: ${{ secrets.DEVELOPER_ID_P12_BASE64 }}
+          P12_PASSWORD: ${{ secrets.DEVELOPER_ID_P12_PASSWORD }}
+          IDENTITY: ${{ secrets.DEVELOPER_ID_IDENTITY }}
+        run: |
+          if [ -z "$P12" ]; then echo "No Developer ID set: building unsigned."; exit 0; fi
+          KEYCHAIN="$RUNNER_TEMP/release.keychain-db"
+          KEYCHAIN_PASSWORD="$(uuidgen)"
+          echo "$P12" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security set-keychain-settings -lut 3600 "$KEYCHAIN"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security import "$RUNNER_TEMP/cert.p12" -P "$P12_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN"
+          security set-key-partition-list -S apple-tool:,apple: -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN" >/dev/null
+          security list-keychains -d user -s "$KEYCHAIN"
+          rm "$RUNNER_TEMP/cert.p12"
+          echo "CODESIGN_IDENTITY=$IDENTITY" >> "$GITHUB_ENV"
+
+      - name: Build app and disk image
+        env:
+          SU_FEED_URL: https://github.com/${{ github.repository }}/releases/latest/download/appcast.xml
+          SU_PUBLIC_ED_KEY: ${{ vars.SPARKLE_PUBLIC_ED_KEY }}
+        run: |
+          if [ -z "$SU_PUBLIC_ED_KEY" ]; then echo "Set the SPARKLE_PUBLIC_ED_KEY repository variable first." >&2; exit 1; fi
+          scripts/build-app.sh --dmg
+
+      - name: Notarise (optional)
+        env:
+          APPLE_ID: ${{ secrets.NOTARY_APPLE_ID }}
+          TEAM_ID: ${{ secrets.NOTARY_TEAM_ID }}
+          PASSWORD: ${{ secrets.NOTARY_PASSWORD }}
+        run: |
+          if [ -z "$APPLE_ID" ] || [ -z "${CODESIGN_IDENTITY:-}" ]; then echo "Skipping notarisation."; exit 0; fi
+          DMG="build/ArticleCard-$VERSION.dmg"
+          codesign --force --timestamp --sign "$CODESIGN_IDENTITY" "$DMG"
+          xcrun notarytool submit "$DMG" --apple-id "$APPLE_ID" --team-id "$TEAM_ID" --password "$PASSWORD" --wait
+          xcrun stapler staple "$DMG"
+          shasum -a 256 "$DMG" > "$DMG.sha256"
+
+      - name: Sign the update and write the feed
+        env:
+          SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
+        run: |
+          if [ -z "$SPARKLE_PRIVATE_KEY" ]; then echo "Set the SPARKLE_PRIVATE_KEY secret first." >&2; exit 1; fi
+          DMG="build/ArticleCard-$VERSION.dmg"
+          # The key is passed on standard input, so it never touches the disk or the logs.
+          SIGNATURE="$(echo "$SPARKLE_PRIVATE_KEY" | .build/artifacts/sparkle/Sparkle/bin/sign_update --ed-key-file - "$DMG")"
+          scripts/make-appcast.sh "$VERSION" "$BUILD_NUMBER" "$DMG" \
+            "https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME/ArticleCard-$VERSION.dmg" "$SIGNATURE"
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          DMG="build/ArticleCard-$VERSION.dmg"
+          {
+            echo "Download **ArticleCard-$VERSION.dmg** below, open it, and drag Article Card into Applications."
+            echo
+            echo "SHA-256 of the download:"
+            echo
+            echo '```'
+            cat "$DMG.sha256"
+            echo '```'
+            echo
+            echo "Check it with \`shasum -a 256 ArticleCard-$VERSION.dmg\`. Download only from this Releases page."
+          } > "$RUNNER_TEMP/notes.md"
+          gh release create "$GITHUB_REF_NAME" "$DMG" "$DMG.sha256" build/appcast.xml \
+            --title "Article Card $VERSION" --notes-file "$RUNNER_TEMP/notes.md" --verify-tag

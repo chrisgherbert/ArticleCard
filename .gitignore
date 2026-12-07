@@ -1,0 +1,10 @@
+.build/
+build/
+.swiftpm/
+*.dmg
+*.dmg.sha256
+.DS_Store
+# Never commit keys. The Sparkle private key lives only in GitHub Actions secrets and one offline backup.
+*.pem
+*.p12
+sparkle_private_key*

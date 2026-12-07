@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<!--
+  Card template. Edit this file and card.css to change the look of the card.
+
+  {{name}}             a plain-text value, always HTML-escaped by the app
+  {{#name}}...{{/name}} kept only when "name" has a value
+  {{{fonts}}} {{{css}}} the app's own font rules and card.css (the only unescaped values)
+
+  Elements with class "layer layer-xyz" become separate layers in the PSD export.
+  The ids "headline" and "subhead" and the classes "main" and "stack" are used by the
+  auto-fit step, so keep them.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<style>{{{fonts}}}</style>
+<style>{{{css}}}</style>
+</head>
+<body class="theme-{{theme}} {{layout}}">
+<div class="canvas">
+  <article class="card layer layer-background">
+    {{#logo}}<header class="layer layer-logo"><img class="logo" src="{{logo}}" alt=""></header>{{/logo}}
+    {{#logoText}}<header class="layer layer-logo"><span class="logo-text">{{logoText}}</span></header>{{/logoText}}
+    <div class="main">
+      <div class="stack">
+        <h1 class="layer layer-headline" id="headline">{{headline}}</h1>
+        {{#subhead}}<p class="layer layer-subhead" id="subhead">{{subhead}}</p>{{/subhead}}
+        {{#image}}<figure>
+          <div class="layer layer-image image-slot"><img src="{{image}}" alt=""></div>
+          {{#credit}}<figcaption class="layer layer-credit">{{credit}}</figcaption>{{/credit}}
+        </figure>{{/image}}
+      </div>
+    </div>
+    {{#meta}}<footer class="layer layer-meta">{{#byline}}<span class="byline">{{byline}}</span>{{/byline}}{{#date}}<span class="date">{{date}}</span>{{/date}}</footer>{{/meta}}
+  </article>
+</div>
+</body>
+</html>
