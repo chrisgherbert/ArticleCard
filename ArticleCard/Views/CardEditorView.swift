@@ -79,6 +79,55 @@ struct CardEditorView: View {
     }
 }
 
+/// Lets each part of the card be dragged to a new place. Sits exactly over the preview image.
+private struct ElementDragLayer: View {
+    @EnvironmentObject private var model: AppModel
+    @State private var hovered: CardElement?
+    @State private var dragging: CardElement?
+
+    /// Smaller things first, so the credit under the photo can be picked on its own.
+    private static let pickOrder: [CardElement] = [.credit, .logo, .subhead, .headline, .image, .meta]
+
+    var body: some View {
+        GeometryReader { geo in
+            let scale = geo.size.width / max(model.canvasSize.width, 1)
+            ZStack(alignment: .topLeading) {
+                Color.clear
+                if let element = dragging ?? hovered, let rect = model.elementRects[element] {
+                    RoundedRectangle(cornerRadius: 3)
+                        .strokeBorder(Color.accentColor, style: StrokeStyle(lineWidth: 1.5, dash: dragging == nil ? [5, 4] : []))
+                        .frame(width: rect.width * scale + 8, height: rect.height * scale + 8)
+                        .offset(x: rect.minX * scale - 4, y: rect.minY * scale - 4)
+                        .allowsHitTesting(false)
+                }
+            }
+            .contentShape(Rectangle())
+            .onContinuousHover { phase in
+                guard dragging == nil else { return }
+                if case .active(let point) = phase { hovered = element(at: point, scale: scale) } else { hovered = nil }
+            }
+            .gesture(
+                DragGesture(minimumDistance: 3)
+                    .onChanged { drag in
+                        if dragging == nil { dragging = element(at: drag.startLocation, scale: scale) }
+                        guard let dragging else { return }
+                        model.move(dragging, by: CGSize(width: drag.translation.width / scale, height: drag.translation.height / scale))
+                    }
+                    .onEnded { _ in
+                        if let dragging { model.finishMove(dragging) }
+                        dragging = nil
+                    }
+            )
+            .help("Drag the logo, headline, subhead, photo, credit or byline to move it.")
+        }
+    }
+
+    private func element(at point: CGPoint, scale: CGFloat) -> CardElement? {
+        let spot = CGPoint(x: point.x / scale, y: point.y / scale)
+        return Self.pickOrder.first { model.elementRects[$0]?.insetBy(dx: -6, dy: -6).contains(spot) ?? false }
+    }
+}
+
 /// The card exactly as it will export, on a checkerboard that shows its transparency.
 struct CardPreviewView: View {
     @EnvironmentObject private var model: AppModel
@@ -90,20 +139,13 @@ struct CardPreviewView: View {
                 Image(nsImage: image)
                     .resizable()
                     .interpolation(.high)
-                    .aspectRatio(16.0 / 9.0, contentMode: .fit)
+                    .aspectRatio(image.size, contentMode: .fit)
                     .background(Checkerboard().clipShape(RoundedRectangle(cornerRadius: 4)))
                     .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(.separator))
+                    .overlay { ElementDragLayer() }
+                    .overlay(alignment: .bottomTrailing) { dragOutHandle(image) }
                     .padding(24)
                     .opacity(model.isLoading ? 0.4 : 1)
-                    // Drag the finished card straight into the video editor.
-                    .onDrag {
-                        guard let file = model.previewFile, let provider = NSItemProvider(contentsOf: file) else { return NSItemProvider() }
-                        provider.suggestedName = file.deletingPathExtension().lastPathComponent
-                        return provider
-                    } preview: {
-                        Image(nsImage: image).resizable().aspectRatio(contentMode: .fit).frame(width: 240)
-                    }
-                    .help("Drag the card into your video editor, or press Return to export it.")
             } else if model.isLoading {
                 ProgressView("Loading the article…")
             } else {
@@ -141,6 +183,28 @@ private struct Checkerboard: View {
 }
 
 /// Theme, checkboxes and the editable fields.
+extension CardPreviewView {
+    /// Dragging inside the card moves its parts, so dragging the finished card out to the
+    /// video editor starts from this handle instead.
+    func dragOutHandle(_ image: NSImage) -> some View {
+        Label("Drag Card Out", systemImage: "arrow.up.forward.app")
+            .font(.caption)
+            .padding(.horizontal, 9)
+            .padding(.vertical, 5)
+            .background(.regularMaterial, in: Capsule())
+            .overlay(Capsule().strokeBorder(.separator))
+            .padding(8)
+            .onDrag {
+                guard let file = model.previewFile, let provider = NSItemProvider(contentsOf: file) else { return NSItemProvider() }
+                provider.suggestedName = file.deletingPathExtension().lastPathComponent
+                return provider
+            } preview: {
+                Image(nsImage: image).resizable().aspectRatio(contentMode: .fit).frame(width: 240)
+            }
+            .help("Drag from here into your video editor, or press Return to export the card.")
+    }
+}
+
 struct OptionsPanel: View {
     @EnvironmentObject private var model: AppModel
 
@@ -155,6 +219,9 @@ struct OptionsPanel: View {
                 }
                 .pickerStyle(.segmented)
 
+                Toggle("Center logo", isOn: model.centerLogo)
+                    .toggleStyle(.checkbox)
+
                 Toggle("Subhead", isOn: model.showSubhead)
                     .toggleStyle(.checkbox)
                     .disabled(card?.article.subhead.isEmpty ?? true)
@@ -168,6 +235,32 @@ struct OptionsPanel: View {
                 Toggle("Photo credit", isOn: model.showCredit)
                     .toggleStyle(.checkbox)
                     .disabled(!model.showImage.wrappedValue || card?.image == nil)
+
+                // Shapes apply to cards with an image; a text-only card is always 16:9.
+                Group {
+                    Picker("Card shape", selection: model.cardShape) {
+                        ForEach(CardShape.allCases, id: \.self) { Text($0.label).tag($0) }
+                    }
+                    Picker("Photo shape", selection: model.photoShape) {
+                        ForEach(PhotoShape.allCases, id: \.self) { Text($0.label).tag($0) }
+                    }
+                }
+                .pickerStyle(.segmented)
+                .disabled(!model.showImage.wrappedValue || card?.image == nil)
+            }
+
+            Section("Fonts and Sizes") {
+                ForEach(visibleTextElements, id: \.self) { typeControls($0) }
+            }
+
+            if model.hasMovedElements {
+                Section {
+                    HStack {
+                        Text("Some parts have been moved.").font(.callout)
+                        Spacer()
+                        Button("Reset Positions") { model.resetPositions() }
+                    }
+                }
             }
 
             Section("Text") {
@@ -230,6 +323,41 @@ struct OptionsPanel: View {
                     .font(.caption).foregroundStyle(.orange)
             }
             note(message, isProblem: isProblem)
+        }
+    }
+
+    @ViewBuilder
+    private func typeControls(_ element: CardElement) -> some View {
+        let size = model.size(element)
+        VStack(alignment: .leading, spacing: 6) {
+            Picker(element.label, selection: model.font(element)) {
+                Text(model.automaticFont(element).isEmpty ? "Automatic" : "Automatic (\(model.automaticFont(element)))").tag("")
+                Divider()
+                ForEach(AppModel.fontFamilies, id: \.self) { Text($0).tag($0) }
+            }
+            HStack(spacing: 8) {
+                Slider(value: size, in: element.sizeRange)
+                    .accessibilityLabel("\(element.label) size")
+                Text("\(Int(size.wrappedValue.rounded()))")
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+                    .frame(width: 30, alignment: .trailing)
+                Button("Auto") { model.useAutomaticSize(element) }
+                    .controlSize(.small)
+                    .disabled(!model.hasPickedSize(element))
+                    .help("Back to the size the card picks")
+            }
+        }
+    }
+
+    /// Only the text that is on the card gets controls.
+    private var visibleTextElements: [CardElement] {
+        CardElement.text.filter { element in
+            switch element {
+            case .subhead: return model.showSubhead.wrappedValue && !(card?.article.subhead.isEmpty ?? true)
+            case .credit: return model.showImage.wrappedValue && model.showCredit.wrappedValue && card?.image != nil
+            default: return true
+            }
         }
     }
 

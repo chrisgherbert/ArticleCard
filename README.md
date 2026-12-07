@@ -1,6 +1,6 @@
 # Article Card
 
-A Mac app that turns an article link into a 16:9 card (publication logo, headline, subhead, byline and date) for use as an on-screen asset in videos. Cards export as transparent 3200 × 1800 PNGs, or as layered Photoshop files.
+A Mac app that turns an article link into a 16:9 card (publication logo, headline, subhead, byline and date) for use as an on-screen asset in videos. Cards export as transparent PNGs (3200 × 1800 for the standard 16:9 card), or as layered Photoshop files.
 
 Making a card uses no AI and no paid service.
 
@@ -28,8 +28,9 @@ You only do this once per Mac. Later versions install themselves through **Artic
 
 1. Copy an article link and press **Command-V**, or drop the link onto the window.
 2. The card appears in the preview exactly as it will export. Fix any field in the panel on the right; every change redraws the card.
-3. Tick **Subhead**, **Article image** and **Photo credit** as wanted, and pick **Light** or **Dark**.
-4. Press **Return** (or **Command-E**) to export the PNG, or drag the card straight from the preview into your video editor.
+3. Tick **Subhead**, **Article image** and **Photo credit** as wanted, and pick **Light** or **Dark**. **Center logo** centres the publication logo. With the article image on, **Card shape** makes the whole card 4:5, 3:4 or 1:1 instead of 16:9, and the photo is shown whole, never cropped, unless **Photo shape** is set to crop it to 4:5, 3:4 or 1:1. On the 16:9 card the photo sits beside the text. Under **Fonts and Sizes**, each piece of text has its own font menu and size slider; **Auto** returns to the size the card picks.
+4. Drag the logo, headline, subhead, photo, credit or byline in the preview to move it. **Reset Positions** puts everything back.
+5. Press **Return** (or **Command-E**) to export the PNG, or drag **Drag Card Out** at the corner of the preview into your video editor.
 
 | Key | Action |
 |---|---|

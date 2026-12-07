@@ -212,7 +212,9 @@ public final class CardPipeline {
         let site = article.domain.split(separator: ".").first.map(String.init) ?? "card"
         var name = [site, words].filter { !$0.isEmpty }.joined(separator: "-")
         if name.isEmpty { name = "article-card" }
-        return String(name.prefix(80)) + (options.theme == .dark ? "-dark" : "")
+        // A card that is not 16:9 says so in its name, so both versions can sit in one folder.
+        let shaped = options.showImage && options.cardShape != .wide ? "-\(options.cardShape.rawValue)" : ""
+        return String(name.prefix(80)) + shaped + (options.theme == .dark ? "-dark" : "")
     }
 }
 

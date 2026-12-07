@@ -15,6 +15,10 @@ final class AppModel: ObservableObject {
 
     // Preview
     @Published private(set) var preview: NSImage?
+    /// Where each element sits in the preview and how big its text is, from the last render.
+    @Published private(set) var elementRects: [CardElement: CGRect] = [:]
+    @Published private(set) var elementSizes: [CardElement: Double] = [:]
+    @Published private(set) var canvasSize = CGSize(width: 1600, height: 900)
     @Published private(set) var previewFile: URL?
     @Published private(set) var isLoading = false
     @Published private(set) var isExporting = false
@@ -126,6 +130,9 @@ final class AppModel: ObservableObject {
         isManual = manual
         var fresh = CardOptions()
         fresh.theme = options.theme
+        fresh.cardShape = options.cardShape          // format choices carry over to the next article
+        fresh.photoShape = options.photoShape
+        fresh.centerLogo = options.centerLogo
         fresh.showSubhead = true
         fresh.showImage = false
         fresh.showCredit = true
@@ -191,6 +198,98 @@ final class AppModel: ObservableObject {
     var showSubhead: Binding<Bool> { option(\.showSubhead, "Change Subhead") }
     var showImage: Binding<Bool> { option(\.showImage, "Change Article Image") }
     var showCredit: Binding<Bool> { option(\.showCredit, "Change Photo Credit") }
+    var centerLogo: Binding<Bool> { option(\.centerLogo, "Change Logo Alignment") }
+    var cardShape: Binding<CardShape> { option(\.cardShape, "Change Card Shape") }
+    var photoShape: Binding<PhotoShape> { option(\.photoShape, "Change Photo Shape") }
+
+    // MARK: Fonts and sizes, one per text element
+
+    /// Font families installed on this Mac, for the font menus.
+    static let fontFamilies: [String] = NSFontManager.shared.availableFontFamilies
+        .filter { !$0.hasPrefix(".") && CardRenderer.cssName($0) == $0 }
+        .sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
+
+    /// The font picked for an element; "" means the publication's own font.
+    func font(_ element: CardElement) -> Binding<String> {
+        Binding(get: { [weak self] in self?.options.fonts[element] ?? "" },
+                set: { [weak self] new in
+                    guard let self, (self.options.fonts[element] ?? "") != new else { return }
+                    var next = self.options
+                    next.fonts[element] = new.isEmpty ? nil : new
+                    self.apply(self.card, next, undoName: "Change \(element.label) Font")
+                })
+    }
+
+    /// The font an element uses when none is picked.
+    func automaticFont(_ element: CardElement) -> String {
+        (element == .headline ? card?.headlineFont.family : card?.bodyFont.family) ?? ""
+    }
+
+    /// The size an element is drawn at: the one picked, else the one the card chose.
+    func size(_ element: CardElement) -> Binding<Double> {
+        Binding(get: { [weak self] in
+                    let range = element.sizeRange
+                    let value = self?.options.sizes[element] ?? self?.elementSizes[element] ?? range.lowerBound
+                    return min(max(value, range.lowerBound), range.upperBound)
+                },
+                set: { [weak self] new in
+                    guard let self else { return }
+                    let rounded = new.rounded()
+                    guard self.options.sizes[element] != rounded else { return }
+                    var next = self.options
+                    next.sizes[element] = rounded
+                    // Sliding is one undo step, not one per pixel.
+                    let key = "size-\(element.rawValue)"
+                    let continuing = self.lastEdit.map { $0.field == key && Date().timeIntervalSince($0.at) < 2 } ?? false
+                    self.apply(self.card, next, undoName: "Change \(element.label) Size", registerUndo: !continuing)
+                    self.lastEdit = (key, Date())
+                })
+    }
+
+    func hasPickedSize(_ element: CardElement) -> Bool { options.sizes[element] != nil }
+
+    func useAutomaticSize(_ element: CardElement) {
+        guard options.sizes[element] != nil else { return }
+        var next = options
+        next.sizes[element] = nil
+        lastEdit = nil
+        apply(card, next, undoName: "Reset \(element.label) Size")
+    }
+
+    // MARK: Moving elements by dragging in the preview
+
+    private var moveStart: (options: CardOptions, offset: CardOffset)?
+
+    /// Called as an element is dragged: `by` is the whole drag so far, in template pixels.
+    func move(_ element: CardElement, by delta: CGSize) {
+        if moveStart == nil { moveStart = (options, options.offsets[element] ?? CardOffset()) }
+        guard let start = moveStart else { return }
+        let limit = Double(max(canvasSize.width, canvasSize.height))
+        let x = min(max(start.offset.x + delta.width, -limit), limit)
+        let y = min(max(start.offset.y + delta.height, -limit), limit)
+        options.offsets[element] = CardOffset(x: x.rounded(), y: y.rounded())
+        renderLive()
+    }
+
+    /// The drag ended: the whole move becomes one undo step.
+    func finishMove(_ element: CardElement) {
+        guard let start = moveStart else { return }
+        moveStart = nil
+        let moved = options
+        guard moved != start.options else { return }
+        options = start.options
+        lastEdit = nil
+        apply(card, moved, undoName: "Move \(element.label)")
+    }
+
+    var hasMovedElements: Bool { options.offsets.values.contains { !$0.isZero } }
+
+    func resetPositions() {
+        guard hasMovedElements else { return }
+        var next = options
+        next.offsets = [:]
+        apply(card, next, undoName: "Reset Positions")
+    }
 
     private func option<T: Equatable>(_ path: WritableKeyPath<CardOptions, T>, _ name: String) -> Binding<T> {
         Binding(get: { [weak self] in self?.options[keyPath: path] ?? CardOptions()[keyPath: path] },
@@ -222,19 +321,44 @@ final class AppModel: ObservableObject {
         renderTask?.cancel()
         renderTask = Task {
             if !immediately { try? await Task.sleep(nanoseconds: 120_000_000) }
-            guard !Task.isCancelled, let card else { return }
-            let options = self.options
-            guard let (output, warnings) = try? await pipeline.render(card, options: options), !Task.isCancelled else { return }
-            preview = NSImage(cgImage: output.image, size: NSSize(width: 1600, height: 900))
-            logoMessages = warnings
-            headlineMessage = output.headlineTruncated ? "Too long to fit, so it has been cut short." : ""
-            subheadMessage = output.droppedSubhead ? "Left out: there was not enough room on the card." : ""
-            // A real file behind the preview, so it can be dragged straight into a video editor.
-            let folder = FileManager.default.temporaryDirectory.appendingPathComponent("ArticleCard Drag", isDirectory: true)
-            try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            let file = folder.appendingPathComponent(CardPipeline.fileName(for: card.article, options: options) + ".png")
-            if (try? output.png.write(to: file, options: .atomic)) != nil { previewFile = file }
+            guard !Task.isCancelled else { return }
+            await renderOnce(writeFile: true)
         }
+    }
+
+    private var liveRendering = false
+    private var livePending = false
+
+    /// For dragging: redraws straight away, and again as soon as that finishes if more
+    /// changes arrived meanwhile, so the preview follows the pointer without a queue building up.
+    private func renderLive() {
+        if liveRendering { livePending = true; return }
+        liveRendering = true
+        renderTask?.cancel()
+        Task {
+            await renderOnce(writeFile: false)
+            liveRendering = false
+            if livePending { livePending = false; renderLive() }
+        }
+    }
+
+    private func renderOnce(writeFile: Bool) async {
+        guard let card else { return }
+        let options = self.options
+        guard let (output, warnings) = try? await pipeline.render(card, options: options), !Task.isCancelled else { return }
+        preview = NSImage(cgImage: output.image, size: output.canvas)
+        elementRects = output.rects
+        elementSizes = output.sizes
+        canvasSize = output.canvas
+        logoMessages = warnings
+        headlineMessage = output.headlineTruncated ? "Too long to fit, so it has been cut short." : ""
+        subheadMessage = output.droppedSubhead ? "Left out: there was not enough room on the card." : ""
+        guard writeFile else { return }
+        // A real file behind the preview, so it can be dragged straight into a video editor.
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("ArticleCard Drag", isDirectory: true)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let file = folder.appendingPathComponent(CardPipeline.fileName(for: card.article, options: options) + ".png")
+        if (try? output.png.write(to: file, options: .atomic)) != nil { previewFile = file }
     }
 
     // MARK: - Export

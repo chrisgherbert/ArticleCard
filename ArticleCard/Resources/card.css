@@ -1,11 +1,18 @@
 /*
   Card styles. The canvas is 1600 x 900 CSS pixels and is exported at 2x (3200 x 1800).
+  Other card shapes set their own canvas below; the app exports whatever size .canvas is, at 2x.
   The app sets these variables before drawing:
     --headline-font, --headline-weight, --headline-style, --body-font, --body-weight
     --headline-size   chosen by the auto-fit step, between --headline-max and --headline-min
+  and, only when the person picks them by hand:
+    --headline-size-fixed, --subhead-size, --meta-size, --credit-size
+    --headline-font (replaced), --subhead-font, --meta-font, --credit-font
+  Elements dragged in the preview get a "translate" from the app.
 */
 
 :root {
+  --canvas-width: 1600px;
+  --canvas-height: 900px;
   --card-width: 1408px;
   --card-height: 792px;           /* 16:9 */
   --card-radius: 36px;
@@ -17,7 +24,7 @@
   --headline-min: 40;             /* px */
   --headline-lines: 4;            /* most lines before the headline shrinks or truncates */
   --subhead-lines: 3;
-  --image-height: 262px;
+  --image-height: 470px;          /* tallest the photo may be */
 }
 
 /* A card with an image has less room for text. */
@@ -26,6 +33,36 @@
   --headline-min: 34;
   --headline-lines: 3;
   --subhead-lines: 2;
+}
+
+/*
+  Other card shapes (only used when the card has an image). Each sets the canvas, the card
+  inside it, and how tall the photo may be.
+*/
+.shape-4x5 { --canvas-width: 1200px; --canvas-height: 1500px; --card-width: 1056px; --card-height: 1320px; --pad-x: 72px; }
+.shape-3x4 { --canvas-width: 1200px; --canvas-height: 1600px; --card-width: 1056px; --card-height: 1408px; --pad-x: 72px; }
+.shape-1x1 { --canvas-width: 1400px; --canvas-height: 1400px; --card-width: 1232px; --card-height: 1232px; --pad-x: 78px; }
+.shape-4x5 .has-image { --image-height: 620px; --headline-max: 70; --headline-lines: 4; --subhead-lines: 3; }
+.shape-3x4 .has-image { --image-height: 640px; --headline-max: 72; --headline-lines: 4; --subhead-lines: 3; }
+.shape-1x1 .has-image { --image-height: 520px; --headline-max: 70; --headline-lines: 4; --subhead-lines: 2; }
+
+/*
+  Photo shapes: width divided by height. "photo-full" uses the photo's own proportions
+  (--photo-natural, set by the app), so the whole photo shows. The others crop it.
+  The photo is as large as fits inside --photo-max-width by --image-height.
+*/
+.photo-full { --photo-ratio: var(--photo-natural, 1.5); }
+.photo-4x5 { --photo-ratio: 0.8; }
+.photo-3x4 { --photo-ratio: 0.75; }
+.photo-1x1 { --photo-ratio: 1; }
+
+/* On the 16:9 card the photo sits beside the text, so the text gets more lines. */
+.shape-16x9 .has-image {
+  --image-height: 470px;
+  --photo-max-width: 600px;
+  --headline-max: 66;
+  --headline-lines: 5;
+  --subhead-lines: 3;
 }
 
 /* Colours. Both themes share everything else. */
@@ -48,8 +85,8 @@
 
 html, body {
   margin: 0;
-  width: 1600px;
-  height: 900px;
+  width: var(--canvas-width);
+  height: var(--canvas-height);
   overflow: hidden;
   background: transparent;
   -webkit-font-smoothing: antialiased;
@@ -57,8 +94,8 @@ html, body {
 }
 
 .canvas {
-  width: 1600px;
-  height: 900px;
+  width: var(--canvas-width);
+  height: var(--canvas-height);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -92,6 +129,8 @@ html, body {
   object-fit: contain;
   object-position: left center;
 }
+.logo-center .layer-logo { justify-content: center; }
+.logo-center .logo { object-position: center; }
 .logo-text {
   font-family: var(--headline-font);
   font-weight: 700;
@@ -133,9 +172,9 @@ h1 {
 
 #subhead {
   margin: 0;
-  font-family: var(--body-font);
+  font-family: var(--subhead-font, var(--body-font));
   font-weight: var(--body-weight, 400);
-  font-size: 31px;
+  font-size: var(--subhead-size, 31px);
   line-height: 1.32;
   color: var(--text-soft);
   text-wrap: pretty;
@@ -145,14 +184,17 @@ h1 {
   overflow: hidden;
 }
 .has-image #subhead {
-  font-size: 26px;
+  font-size: var(--subhead-size, 26px);
 }
 
 figure {
   margin: 4px 0 0;
 }
+figure {
+  width: min(var(--photo-max-width, 100%), calc(var(--image-height) * var(--photo-ratio)));
+}
 .image-slot {
-  height: var(--image-height);
+  aspect-ratio: var(--photo-ratio);
   border-radius: 12px;
   overflow: hidden;
   background: var(--rule);
@@ -161,13 +203,26 @@ figure {
   display: block;
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: cover;              /* only crops when a crop shape (4:5, 3:4, 1:1) is picked */
   object-position: 50% 30%;
 }
+
+/* On the 16:9 card the photo goes to the right of the headline and subhead. */
+.shape-16x9 .has-image .stack {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: 1fr auto auto 1fr;      /* the outer rows centre the text beside the photo */
+  column-gap: 56px;
+  row-gap: 0;
+}
+.shape-16x9 .has-image h1 { grid-column: 1; grid-row: 2; }
+.shape-16x9 .has-image #subhead { grid-column: 1; grid-row: 3; margin-top: 20px; font-size: var(--subhead-size, 28px); }
+.shape-16x9 .has-image figure { grid-column: 2; grid-row: 1 / 5; margin: 0; align-self: center; }
+
 .layer-credit {
   margin-top: 8px;
-  font-family: var(--body-font);
-  font-size: 17px;
+  font-family: var(--credit-font, var(--body-font));
+  font-size: var(--credit-size, 17px);
   line-height: 1.2;
   color: var(--text-muted);
   white-space: nowrap;
@@ -180,8 +235,8 @@ figure {
   flex: none;
   padding-top: 20px;
   border-top: 2px solid var(--rule);
-  font-family: var(--body-font);
-  font-size: 25px;
+  font-family: var(--meta-font, var(--body-font));
+  font-size: var(--meta-size, 25px);
   line-height: 1.2;
   color: var(--text-muted);
   white-space: nowrap;

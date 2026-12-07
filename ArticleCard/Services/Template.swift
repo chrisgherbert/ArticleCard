@@ -7,7 +7,12 @@ public enum CardResources {
            FileManager.default.fileExists(atPath: inApp.path) {
             return inApp
         }
-        return Bundle.module.bundleURL.appendingPathComponent("Resources").appendingPathComponent(name)
+        // The package's resource bundle is laid out differently by different toolchains
+        // (flat with the Command Line Tools, Contents/Resources with Xcode).
+        let module = Bundle.module
+        let places = [module.resourceURL, module.bundleURL].compactMap { $0?.appendingPathComponent("Resources") }
+        return (places.first { FileManager.default.fileExists(atPath: $0.appendingPathComponent(name).path) } ?? places[0])
+            .appendingPathComponent(name)
     }
 
     public static func text(_ name: String) throws -> String {

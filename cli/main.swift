@@ -12,6 +12,15 @@ let usage = """
       --subhead | --no-subhead
       --image | --no-image   include the article's lead image
       --credit | --no-credit show the photo credit under the image
+      --center-logo          centre the publication logo instead of aligning it left
+      --shape 16:9|4:5|3:4|1:1        card shape, with --image (default 16:9)
+      --photo-shape full|4:5|3:4|1:1  photo shape, with --image (default full: the whole photo, uncropped)
+      --headline-size <n>    headline size (the card is 1600 wide; default is the largest that fits)
+      --subhead-size <n> | --byline-size <n> | --credit-size <n>
+      --headline-font <name> | --subhead-font <name> | --byline-font <name> | --credit-font <name>
+                             a font installed on this Mac, for this card only
+      --move <list>          shift parts of the card, e.g. "logo=0,-20;headline=40,10"
+                             (logo, headline, subhead, image, credit, meta; pixels right,down)
       --out <folder>         where to save (default ~/Pictures/Article Cards)
       --psd                  also save a layered Photoshop file
       --save-logo            save a freshly pulled logo and fonts without asking
@@ -34,7 +43,7 @@ struct Flags {
     var values: [String: String] = [:]
     var switches: Set<String> = []
 
-    static let valued: Set<String> = ["theme", "out", "headline", "subhead-text", "byline", "date", "credit-text", "publication", "name"]
+    static let valued: Set<String> = ["theme", "out", "headline", "subhead-text", "byline", "date", "credit-text", "publication", "name", "headline-size", "subhead-size", "byline-size", "credit-size", "headline-font", "subhead-font", "byline-font", "credit-font", "move", "shape", "photo-shape"]
 
     init(_ args: [String]) {
         var i = 0
@@ -167,6 +176,42 @@ struct CLI {
         if let theme = flags.values["theme"] {
             guard let t = CardTheme(rawValue: theme.lowercased()) else { fail("--theme must be light or dark.") }
             options.theme = t
+        }
+        options.centerLogo = flags.has("center-logo")
+        if let text = flags.values["shape"] {
+            guard let shape = CardShape.allCases.first(where: { $0.label == text.lowercased().replacingOccurrences(of: "x", with: ":") }) else {
+                fail("--shape must be 16:9, 4:5, 3:4 or 1:1.")
+            }
+            options.cardShape = shape
+        }
+        if let text = flags.values["photo-shape"] {
+            guard let shape = PhotoShape.allCases.first(where: { $0.label.lowercased() == text.lowercased().replacingOccurrences(of: "x", with: ":") }) else {
+                fail("--photo-shape must be full, 4:5, 3:4 or 1:1.")
+            }
+            options.photoShape = shape
+        }
+        for (flag, element) in [("headline-size", CardElement.headline), ("subhead-size", .subhead), ("byline-size", .meta), ("credit-size", .credit)] {
+            guard let text = flags.values[flag] else { continue }
+            let range = element.sizeRange
+            guard let size = Double(text), range.contains(size) else {
+                fail("--\(flag) must be a number from \(Int(range.lowerBound)) to \(Int(range.upperBound)).")
+            }
+            options.sizes[element] = size
+        }
+        for (flag, element) in [("headline-font", CardElement.headline), ("subhead-font", .subhead), ("byline-font", .meta), ("credit-font", .credit)] {
+            guard let name = flags.values[flag] else { continue }
+            guard NSFontManager.shared.availableFontFamilies.contains(where: { $0.caseInsensitiveCompare(name) == .orderedSame }) else {
+                fail("--\(flag): no font called \"\(name)\" is installed on this Mac.")
+            }
+            options.fonts[element] = name
+        }
+        for part in (flags.values["move"] ?? "").split(separator: ";") {
+            let pair = part.split(separator: "=").map { $0.trimmingCharacters(in: .whitespaces) }
+            let numbers = pair.count == 2 ? pair[1].split(separator: ",").compactMap { Double($0.trimmingCharacters(in: .whitespaces)) } : []
+            guard pair.count == 2, let element = CardElement(rawValue: pair[0]), numbers.count == 2 else {
+                fail("--move takes entries like logo=0,-20 separated by semicolons.")
+            }
+            options.offsets[element] = CardOffset(x: numbers[0], y: numbers[1])
         }
 
         show(prepared)
