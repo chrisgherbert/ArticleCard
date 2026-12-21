@@ -20,6 +20,14 @@ struct ArticleCardApp: App {
                 Button("Check for Updates…") { updates.checkForUpdates() }
                     .disabled(!updates.canCheckForUpdates)
             }
+            CommandGroup(replacing: .undoRedo) {
+                Button(model.undoTitle) { model.undo() }
+                    .keyboardShortcut("z")
+                    .disabled(!model.canUndo)
+                Button(model.redoTitle) { model.redo() }
+                    .keyboardShortcut("z", modifiers: [.command, .shift])
+                    .disabled(!model.canRedo)
+            }
             CommandGroup(replacing: .newItem) {
                 Button("New Card") { model.cancel() }
                     .keyboardShortcut("n")
@@ -63,9 +71,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Command-V pastes a link wherever the focus is, except inside a text field,
         // where it keeps its usual meaning.
         monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-            let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+            let flags = event.modifierFlags.intersection([.command, .shift, .option, .control])
+            let typing = NSApp.keyWindow?.firstResponder is NSText
+            // Arrow keys move the part selected in the preview: one pixel, or ten with Shift.
+            let arrows: [UInt16: (Double, Double)] = [123: (-1, 0), 124: (1, 0), 125: (0, 1), 126: (0, -1)]
+            if let (dx, dy) = arrows[event.keyCode], flags.subtracting(.shift).isEmpty, !typing,
+               NSApp.keyWindow?.attachedSheet == nil, let model = self?.model {
+                let step: Double = flags.contains(.shift) ? 10 : 1
+                let moved = MainActor.assumeIsolated { model.nudgeSelected(dx: dx * step, dy: dy * step) }
+                if moved { return nil }
+            }
             guard flags == .command, event.charactersIgnoringModifiers?.lowercased() == "v",
-                  !(NSApp.keyWindow?.firstResponder is NSText), NSApp.keyWindow?.attachedSheet == nil,
+                  !typing, NSApp.keyWindow?.attachedSheet == nil,
                   let model = self?.model else { return event }
             Task { @MainActor in model.pasteLink() }
             return nil

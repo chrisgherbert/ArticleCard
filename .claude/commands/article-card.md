@@ -19,7 +19,7 @@ Arguments: $ARGUMENTS
    Do not render before they answer.
 5. Render with `.build/release/article-card $ARGUMENTS --yes`, adding:
    - `--headline`, `--subhead-text`, `--byline`, `--date`, `--credit-text` for anything the user corrected
-   - `--subhead` or `--no-subhead`, `--image` or `--no-image`, `--credit` or `--no-credit` for their choices, `--center-logo`, `--shape 4:5|3:4|1:1` or `--photo-shape 4:5|3:4|1:1` (both need `--image`), `--headline-size <n>`, `--subhead-size <n>`, `--byline-size <n>` or `--credit-size <n>` if they ask for bigger or smaller text (sizes are in pixels on a 1600-wide card)
+   - `--subhead` or `--no-subhead`, `--image` or `--no-image`, `--credit` or `--no-credit` for their choices, `--align "logo=center;headline=center"` (left, center or right for logo, headline, subhead, image, credit, meta), `--shape 4:5|3:4|1:1` or `--photo-shape 4:5|3:4|1:1` (both need `--image`), `--headline-size <n>`, `--subhead-size <n>`, `--byline-size <n>` or `--credit-size <n>` if they ask for bigger or smaller text (sizes are in pixels on a 1600-wide card)
    - `--save-logo` if they said to save the logo
 6. Print the PNG path the tool reports, and pass on any notes it printed.
 

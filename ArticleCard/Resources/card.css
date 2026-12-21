@@ -129,8 +129,10 @@ html, body {
   object-fit: contain;
   object-position: left center;
 }
-.logo-center .layer-logo { justify-content: center; }
-.logo-center .logo { object-position: center; }
+.align-logo-center .layer-logo { justify-content: center; }
+.align-logo-center .logo { object-position: center; }
+.align-logo-right .layer-logo { justify-content: flex-end; }
+.align-logo-right .logo { object-position: right center; }
 .logo-text {
   font-family: var(--headline-font);
   font-weight: 700;
@@ -251,6 +253,31 @@ figure {
   margin: 0 0.55em;
   font-weight: 400;
 }
+
+/*
+  Alignment picked by hand, one class per part on <html>. Text parts align their lines.
+  The photo moves as a block: on the tall cards within the column, and on the 16:9 card
+  "left" puts it to the left of the text (centre and right keep it on the right).
+*/
+.align-headline-left h1 { text-align: left; }
+.align-headline-center h1 { text-align: center; }
+.align-headline-right h1 { text-align: right; }
+.align-subhead-left #subhead { text-align: left; }
+.align-subhead-center #subhead { text-align: center; }
+.align-subhead-right #subhead { text-align: right; }
+.align-credit-left .layer-credit { text-align: left; }
+.align-credit-center .layer-credit { text-align: center; }
+.align-credit-right .layer-credit { text-align: right; }
+.align-meta-left .layer-meta { text-align: left; }
+.align-meta-center .layer-meta { text-align: center; }
+.align-meta-right .layer-meta { text-align: right; }
+
+html:not(.shape-16x9).align-image-center figure { align-self: center; }
+html:not(.shape-16x9).align-image-right figure { align-self: flex-end; }
+.shape-16x9.align-image-left .has-image .stack { grid-template-columns: auto minmax(0, 1fr); }
+.shape-16x9.align-image-left .has-image h1,
+.shape-16x9.align-image-left .has-image #subhead { grid-column: 2; }
+.shape-16x9.align-image-left .has-image figure { grid-column: 1; }
 
 /*
   PSD export: the app sets data-only="<layer>" on <body> and photographs the card once

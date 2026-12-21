@@ -12,7 +12,9 @@ let usage = """
       --subhead | --no-subhead
       --image | --no-image   include the article's lead image
       --credit | --no-credit show the photo credit under the image
-      --center-logo          centre the publication logo instead of aligning it left
+      --align <list>         align parts left, center or right, e.g. "logo=center;headline=center"
+                             (logo, headline, subhead, image, credit, meta)
+      --center-logo          the same as --align logo=center
       --shape 16:9|4:5|3:4|1:1        card shape, with --image (default 16:9)
       --photo-shape full|4:5|3:4|1:1  photo shape, with --image (default full: the whole photo, uncropped)
       --headline-size <n>    headline size (the card is 1600 wide; default is the largest that fits)
@@ -43,7 +45,7 @@ struct Flags {
     var values: [String: String] = [:]
     var switches: Set<String> = []
 
-    static let valued: Set<String> = ["theme", "out", "headline", "subhead-text", "byline", "date", "credit-text", "publication", "name", "headline-size", "subhead-size", "byline-size", "credit-size", "headline-font", "subhead-font", "byline-font", "credit-font", "move", "shape", "photo-shape"]
+    static let valued: Set<String> = ["theme", "out", "headline", "subhead-text", "byline", "date", "credit-text", "publication", "name", "headline-size", "subhead-size", "byline-size", "credit-size", "headline-font", "subhead-font", "byline-font", "credit-font", "move", "align", "shape", "photo-shape"]
 
     init(_ args: [String]) {
         var i = 0
@@ -177,7 +179,14 @@ struct CLI {
             guard let t = CardTheme(rawValue: theme.lowercased()) else { fail("--theme must be light or dark.") }
             options.theme = t
         }
-        options.centerLogo = flags.has("center-logo")
+        if flags.has("center-logo") { options.alignments[.logo] = .center }
+        for part in (flags.values["align"] ?? "").split(separator: ";") {
+            let pair = part.split(separator: "=").map { $0.trimmingCharacters(in: .whitespaces).lowercased() }
+            guard pair.count == 2, let element = CardElement(rawValue: pair[0]), let alignment = CardAlignment(rawValue: pair[1]) else {
+                fail("--align takes entries like logo=center separated by semicolons (left, center or right).")
+            }
+            options.alignments[element] = alignment
+        }
         if let text = flags.values["shape"] {
             guard let shape = CardShape.allCases.first(where: { $0.label == text.lowercased().replacingOccurrences(of: "x", with: ":") }) else {
                 fail("--shape must be 16:9, 4:5, 3:4 or 1:1.")

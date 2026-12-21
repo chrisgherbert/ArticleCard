@@ -111,8 +111,13 @@ private struct ElementDragLayer: View {
                 if let drag {
                     guides(drag, scale: scale, size: geo.size)
                     outline(drag.rect, scale: scale, dashed: false)
-                } else if let hovered, let rect = model.elementRects[hovered] {
-                    outline(rect, scale: scale, dashed: true)
+                } else {
+                    if let selected = model.selectedElement, let rect = model.elementRects[selected] {
+                        outline(rect, scale: scale, dashed: false)
+                    }
+                    if let hovered, hovered != model.selectedElement, let rect = model.elementRects[hovered] {
+                        outline(rect, scale: scale, dashed: true)
+                    }
                 }
             }
             .contentShape(Rectangle())
@@ -123,7 +128,10 @@ private struct ElementDragLayer: View {
             .gesture(
                 DragGesture(minimumDistance: 3)
                     .onChanged { gesture in
-                        if drag == nil { drag = begin(at: gesture.startLocation, scale: scale) }
+                        if drag == nil {
+                            drag = begin(at: gesture.startLocation, scale: scale)
+                            model.select(drag?.element)
+                        }
                         guard var active = drag else { return }
                         var delta = CGSize(width: gesture.translation.width / scale, height: gesture.translation.height / scale)
                         active.xGuides = []
@@ -150,7 +158,11 @@ private struct ElementDragLayer: View {
                         drag = nil
                     }
             )
-            .help("Drag the logo, headline, subhead, photo, credit or byline to move it. Guides show when it lines up; hold Command to move freely.")
+            // A click picks a part (or, on empty space, nothing) for the arrow keys.
+            .simultaneousGesture(SpatialTapGesture().onEnded { tap in
+                model.select(element(at: tap.location, scale: scale))
+            })
+            .help("Drag the logo, headline, subhead, photo, credit or byline to move it. Guides show when it lines up; hold Command to move freely. Click a part, then use the arrow keys to nudge it (Shift for bigger steps).")
         }
     }
 
@@ -317,9 +329,6 @@ struct OptionsPanel: View {
                 }
                 .pickerStyle(.segmented)
 
-                Toggle("Center logo", isOn: model.centerLogo)
-                    .toggleStyle(.checkbox)
-
                 Toggle("Subhead", isOn: model.showSubhead)
                     .toggleStyle(.checkbox)
                     .disabled(card?.article.subhead.isEmpty ?? true)
@@ -345,6 +354,17 @@ struct OptionsPanel: View {
                 }
                 .pickerStyle(.segmented)
                 .disabled(!model.showImage.wrappedValue || card?.image == nil)
+            }
+
+            Section("Alignment") {
+                ForEach(visibleElements, id: \.self) { element in
+                    Picker(element.label, selection: model.alignment(element)) {
+                        Image(systemName: "text.alignleft").accessibilityLabel("Left").tag(CardAlignment.left)
+                        Image(systemName: "text.aligncenter").accessibilityLabel("Center").tag(CardAlignment.center)
+                        Image(systemName: "text.alignright").accessibilityLabel("Right").tag(CardAlignment.right)
+                    }
+                    .pickerStyle(.segmented)
+                }
             }
 
             Section("Fonts and Sizes") {
@@ -448,10 +468,13 @@ struct OptionsPanel: View {
         }
     }
 
-    /// Only the text that is on the card gets controls.
-    private var visibleTextElements: [CardElement] {
-        CardElement.text.filter { element in
+    private var visibleTextElements: [CardElement] { visibleElements.filter(CardElement.text.contains) }
+
+    /// Only the parts that are on the card get controls.
+    private var visibleElements: [CardElement] {
+        CardElement.allCases.filter { element in
             switch element {
+            case .image: return model.showImage.wrappedValue && card?.image != nil
             case .subhead: return model.showSubhead.wrappedValue && !(card?.article.subhead.isEmpty ?? true)
             case .credit: return model.showImage.wrappedValue && model.showCredit.wrappedValue && card?.image != nil
             default: return true

@@ -5,7 +5,6 @@ import ArticleCardCore
 /// Sidebar of saved publications on the left, the card and its options on the right.
 struct ContentView: View {
     @EnvironmentObject private var model: AppModel
-    @Environment(\.undoManager) private var undoManager
 
     var body: some View {
         NavigationSplitView {
@@ -14,8 +13,6 @@ struct ContentView: View {
         } detail: {
             CardEditorView()
         }
-        .onAppear { model.undoManager = undoManager }
-        .onChange(of: undoManager) { _, new in model.undoManager = new }
         // Drop a link anywhere on the window to start a card.
         .onDrop(of: [.url, .plainText], isTargeted: nil) { providers in
             guard let provider = providers.first else { return false }

@@ -7,13 +7,14 @@
   {{{fonts}}} {{{css}}} the app's own font rules and card.css (the only unescaped values)
 
   The <html> classes pick the card shape (shape-16x9, shape-4x5, shape-3x4, shape-1x1) and the
-  photo shape (photo-full, photo-4x5, photo-3x4, photo-1x1), and logo-left or logo-center places the logo. card.css styles each one.
+  photo shape (photo-full, photo-4x5, photo-3x4, photo-1x1), and align-<part>-left, -center or -right for each part the person aligned by hand
+  (logo, headline, subhead, image, credit, meta). card.css styles each one.
 
   Elements with class "layer layer-xyz" become separate layers in the PSD export.
   The ids "headline" and "subhead" and the classes "main" and "stack" are used by the
   auto-fit step, so keep them.
 -->
-<html lang="en" class="shape-{{shape}} photo-{{photo}} logo-{{logoAlign}}">
+<html lang="en" class="shape-{{shape}} photo-{{photo}} {{align}}">
 <head>
 <meta charset="utf-8">
 <style>{{{fonts}}}</style>

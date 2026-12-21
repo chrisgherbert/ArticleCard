@@ -117,7 +117,8 @@ public final class CardRenderer: NSObject, WKNavigationDelegate {
             "layout": showImage ? "has-image" : "text-only",
             "shape": (showImage ? options.cardShape : .wide).rawValue,
             "photo": (showImage ? options.photoShape : .full).rawValue,
-            "logoAlign": options.centerLogo ? "center" : "left",
+            "align": options.alignments.sorted { $0.key.rawValue < $1.key.rawValue }
+                .map { "align-\($0.key.rawValue)-\($0.value.rawValue)" }.joined(separator: " "),
             "headline": content.headline.trimmingCharacters(in: .whitespacesAndNewlines),
             "subhead": options.showSubhead ? content.subhead.trimmingCharacters(in: .whitespacesAndNewlines) : "",
             "byline": content.byline.trimmingCharacters(in: .whitespacesAndNewlines),

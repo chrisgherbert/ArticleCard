@@ -40,7 +40,28 @@ final class AppModel: ObservableObject {
     @Published var showingAddPublication = false
 
     let pipeline = CardPipeline()
-    weak var undoManager: UndoManager?
+    /// The app's own undo history. The window's would lose Command-Z to whichever text field
+    /// has the keyboard, so Undo and Redo in the Edit menu always come here instead.
+    let undoManager: UndoManager? = UndoManager()
+
+    var undoTitle: String { undoManager?.undoMenuItemTitle ?? "Undo" }
+    var redoTitle: String { undoManager?.redoMenuItemTitle ?? "Redo" }
+    var canUndo: Bool { undoManager?.canUndo ?? false }
+    var canRedo: Bool { undoManager?.canRedo ?? false }
+
+    func undo() {
+        NSApp.keyWindow?.makeFirstResponder(nil)        // finish any typing first
+        lastEdit = nil
+        undoManager?.undo()
+        objectWillChange.send()
+    }
+
+    func redo() {
+        NSApp.keyWindow?.makeFirstResponder(nil)
+        lastEdit = nil
+        undoManager?.redo()
+        objectWillChange.send()
+    }
     private var renderTask: Task<Void, Never>?
     private var loadTask: Task<Void, Never>?
     private var lastEdit: (field: String, at: Date)?
@@ -133,7 +154,8 @@ final class AppModel: ObservableObject {
         fresh.theme = options.theme
         fresh.cardShape = options.cardShape          // format choices carry over to the next article
         fresh.photoShape = options.photoShape
-        fresh.centerLogo = options.centerLogo
+        fresh.alignments = options.alignments
+        selectedElement = nil
         fresh.showSubhead = true
         fresh.showImage = false
         fresh.showCredit = true
@@ -199,7 +221,15 @@ final class AppModel: ObservableObject {
     var showSubhead: Binding<Bool> { option(\.showSubhead, "Change Subhead") }
     var showImage: Binding<Bool> { option(\.showImage, "Change Article Image") }
     var showCredit: Binding<Bool> { option(\.showCredit, "Change Photo Credit") }
-    var centerLogo: Binding<Bool> { option(\.centerLogo, "Change Logo Alignment") }
+    func alignment(_ element: CardElement) -> Binding<CardAlignment> {
+        Binding(get: { [weak self] in (self?.options ?? CardOptions()).alignment(of: element) },
+                set: { [weak self] new in
+                    guard let self, self.options.alignment(of: element) != new else { return }
+                    var next = self.options
+                    next.alignments[element] = new
+                    self.apply(self.card, next, undoName: "Align \(element.label)")
+                })
+    }
     var cardShape: Binding<CardShape> { option(\.cardShape, "Change Card Shape") }
     var photoShape: Binding<PhotoShape> { option(\.photoShape, "Change Photo Shape") }
 
@@ -281,6 +311,30 @@ final class AppModel: ObservableObject {
         options = start.options
         lastEdit = nil
         apply(card, moved, undoName: "Move \(element.label)")
+    }
+
+    /// The part picked by clicking it in the preview. Arrow keys move it.
+    @Published private(set) var selectedElement: CardElement?
+
+    func select(_ element: CardElement?) {
+        selectedElement = element
+        // Take the keyboard away from any text field, so the arrow keys reach the card.
+        if element != nil { NSApp.keyWindow?.makeFirstResponder(nil) }
+    }
+
+    /// Moves the selected part by a step, in template pixels. Returns false when nothing is selected.
+    @discardableResult
+    func nudgeSelected(dx: Double, dy: Double) -> Bool {
+        guard let element = selectedElement, card != nil, elementRects[element] != nil else { return false }
+        var next = options
+        let old = next.offsets[element] ?? CardOffset()
+        next.offsets[element] = CardOffset(x: old.x + dx, y: old.y + dy)
+        // A run of key presses is one undo step.
+        let key = "nudge-\(element.rawValue)"
+        let continuing = lastEdit.map { $0.field == key && Date().timeIntervalSince($0.at) < 2 } ?? false
+        apply(card, next, undoName: "Move \(element.label)", registerUndo: !continuing)
+        lastEdit = (key, Date())
+        return true
     }
 
     var hasMovedElements: Bool { options.offsets.values.contains { !$0.isZero } }

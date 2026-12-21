@@ -48,6 +48,12 @@ public enum CardElement: String, Codable, CaseIterable, Sendable {
     }
 }
 
+/// Where an element sits across the card. The raw value is the class suffix in card.css
+/// ("align-headline-center").
+public enum CardAlignment: String, Codable, CaseIterable, Sendable {
+    case left, center, right
+}
+
 /// How far an element has been dragged from where the template puts it, in template pixels.
 public struct CardOffset: Codable, Equatable, Sendable {
     public var x: Double
@@ -64,8 +70,14 @@ public struct CardOptions: Codable, Equatable, Sendable {
     /// Card and photo shapes apply only to a card with an image; a text-only card is 16:9.
     public var cardShape: CardShape = .wide
     public var photoShape: PhotoShape = .full
-    /// Centres the publication logo at the top of the card instead of aligning it left.
-    public var centerLogo = false
+    /// Alignments picked by hand. Missing means the template's own (see `alignment(of:)`).
+    public var alignments: [CardElement: CardAlignment] = [:]
+
+    /// The alignment an element has: the one picked, else the template's. The template puts
+    /// everything on the left, except the photo on the 16:9 card, which sits right of the text.
+    public func alignment(of element: CardElement) -> CardAlignment {
+        alignments[element] ?? (element == .image && cardShape == .wide ? .right : .left)
+    }
     /// Elements dragged away from their place in the template.
     public var offsets: [CardElement: CardOffset] = [:]
     /// Text sizes picked by hand, in template pixels. Missing means the template's own size
