@@ -22,8 +22,9 @@
 <style>{{{css}}}</style>
 </head>
 <body class="theme-{{theme}} {{layout}}{{#shadow}} logo-shadow{{/shadow}}">
-<div class="canvas">
+<div class="canvas{{#treatment}} treated {{treatment}}{{/treatment}}">
   <article class="card layer layer-background">
+    {{#fold}}<div class="fold" aria-hidden="true"></div>{{/fold}}
     {{#logo}}<header class="layer layer-logo"><img decoding="sync" class="logo" src="{{logo}}" alt=""></header>{{/logo}}
     {{#logoText}}<header class="layer layer-logo"><span class="logo-text">{{logoText}}</span></header>{{/logoText}}
     <div class="main">

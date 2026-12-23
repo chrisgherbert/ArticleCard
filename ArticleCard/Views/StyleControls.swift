@@ -119,7 +119,7 @@ struct StyleControls: View {
             Button("Cancel", role: .cancel) {}
             Button(styles[key] == nil ? "Save" : "Replace") { save(key, model.options) }.disabled(key.isEmpty)
         } message: {
-            Text("Save the theme, logo shadow, colors, typography mode, font choices and sizes on this Mac.")
+            Text("Save the theme, treatment, logo shadow, colors, typography mode, font choices and sizes on this Mac.")
         }
     }
 }

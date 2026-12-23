@@ -599,6 +599,19 @@ struct OptionsPanel: View {
                 }
                 .pickerStyle(.segmented)
             }
+            HStack {
+                Text("Paper")
+                Spacer(minLength: 6)
+                Picker("Paper", selection: model.treatment) {
+                    ForEach(CardTreatment.allCases, id: \.self) { style in
+                        Text(style.shortLabel).accessibilityLabel(style.label).tag(style)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .fixedSize()
+            }
+            .help("Torn Newsprint, Ruled Notebook, or Photocopy")
         }
         if !visibleElements.isEmpty {
             Section("Alignment") {

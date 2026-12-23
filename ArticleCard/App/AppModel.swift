@@ -244,6 +244,7 @@ final class AppModel: ObservableObject {
         var next = options
         next.theme = style.theme
         next.logoShadow = style.logoShadow
+        next.treatment = style.treatment
         if style.editorial { next.standardInks = style.standardInks }
         else { next.colors = style.colors }
         next.sizes = style.sizes
@@ -275,6 +276,7 @@ final class AppModel: ObservableObject {
                     self.apply(self.card, next, undoName: "Align \(element.label)")
                 })
     }
+    var treatment: Binding<CardTreatment> { option(\.treatment, "Change Treatment") }
     var cardShape: Binding<CardShape> { option(\.cardShape, "Change Card Shape") }
     var photoShape: Binding<PhotoShape> { option(\.photoShape, "Change Photo Shape") }
 

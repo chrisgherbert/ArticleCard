@@ -64,10 +64,7 @@ public final class CardRenderer: NSObject, WKNavigationDelegate {
         public let canvas: CGSize
     }
 
-    public struct Layer {
-        public let name: String
-        public let image: CGImage
-    }
+    public typealias Layer = PSDExporter.Layer
 
     private var webView: WKWebView?
     private var window: NSWindow?
@@ -99,7 +96,7 @@ public final class CardRenderer: NSObject, WKNavigationDelegate {
         try Task.checkCancellation()
         let fit = try await load(content, options)
         try Task.checkCancellation()
-        let image = try await snapshot(preview: preview)
+        let image = try await snapshot(preview: preview, paper: options.treatment != .none)
         var rects: [CardElement: CGRect] = [:], sizes: [CardElement: Double] = [:]
         for element in CardElement.allCases {
             if let r = fit.rects?[element.rawValue], r.count == 4 { rects[element] = CGRect(x: r[0], y: r[1], width: r[2], height: r[3]) }
@@ -119,7 +116,7 @@ public final class CardRenderer: NSObject, WKNavigationDelegate {
         _ = try await load(content, options)
         // Layer isolation mutates the document. Discard it if a snapshot fails.
         defer { document = nil }
-        let composite = try await snapshot()
+        let composite = try await snapshot(paper: options.treatment != .none)
         var layers: [Layer] = []
         for layer in Self.layers {
             let present = try await js("""
@@ -128,7 +125,10 @@ public final class CardRenderer: NSObject, WKNavigationDelegate {
                 """) as? Bool ?? false
             guard present else { continue }
             _ = try await js("document.body.dataset.only='\(layer.id)'; true")
-            layers.append(Layer(name: layer.name, image: try await snapshot()))
+            let image = try await snapshot(paper: options.treatment != .none && layer.id == "background")
+            let blend: PSDExporter.BlendMode = layer.id == "image" && (options.treatment == .photocopy || options.treatment == .torn)
+                ? (options.theme == .light ? .multiply : .screen) : .normal
+            layers.append(Layer(name: layer.name, image: image, blendMode: blend))
         }
         _ = try await js("delete document.body.dataset.only; true")
         return (composite, layers)
@@ -176,6 +176,22 @@ public final class CardRenderer: NSObject, WKNavigationDelegate {
               --\(name)-weight: \(font.weight);
               --\(name)-style: \(font.italic ? "italic" : "normal");
             """)
+        }
+        // These local assets belong to the loaded document, not the per-frame layout CSS.
+        let assets: [(String, String)]
+        switch options.treatment {
+        case .none: assets = []
+        case .torn: assets = [("paper", "clipping.png")]
+        case .notebook: assets = [("binding", "binding.png")]
+        case .photocopy: assets = [("fold", "fold-copy.png"), ("toner", "toner.png")]
+        }
+        if !assets.isEmpty { values["treatment"] = options.treatment.rawValue }
+        if assets.contains(where: { $0.0 == "fold" }) { values["fold"] = "yes" }
+        for (key, file) in assets {
+            guard let data = try? Data(contentsOf: CardResources.url(file)) else {
+                throw RenderError.templateMissing(file)
+            }
+            rules.append("--\(key): url(\"\(ImageTools.dataURI(data, mime: "image/png"))\");")
         }
         let fonts = """
             \(embedded.joined(separator: "\n"))
@@ -303,6 +319,7 @@ public final class CardRenderer: NSObject, WKNavigationDelegate {
         let previous = document
         document = nil
         if let previous, previous.content == content,
+           previous.options.treatment == options.treatment,
            previous.options.showImage == options.showImage,
            previous.options.showSubhead == options.showSubhead,
            previous.options.showCredit == options.showCredit {
@@ -349,6 +366,19 @@ public final class CardRenderer: NSObject, WKNavigationDelegate {
         // Wait for decoding before fitting the text and taking the first snapshot.
         let ready = try await view.callAsyncJavaScript("""
             const images = Array.from(document.images);
+            // CSS masks and textures are absent from document.images. Decode both
+            // before WebKit snapshots the first frame, when a pending mask hides the card.
+            if (document.querySelector('.canvas.treated')) {
+                const style = getComputedStyle(document.documentElement);
+                for (const key of ['--paper', '--binding', '--toner', '--fold']) {
+                    const value = style.getPropertyValue(key).trim();
+                    if (!value) continue;
+                    const image = new Image();
+                    image.decoding = 'sync';
+                    image.src = value.slice(4, -1).replace(/^["']|["']$/g, '');
+                    images.push(image);
+                }
+            }
             await Promise.all([document.fonts.ready, ...images.map(async image => {
                 try { await image.decode(); } catch {
                     // Some formats can already be displayed even if decode() rejects.
@@ -420,7 +450,20 @@ public final class CardRenderer: NSObject, WKNavigationDelegate {
         return view
     }
 
-    private func snapshot(preview: Bool = false) async throws -> CGImage {
+    private func snapshot(preview: Bool = false, paper: Bool) async throws -> CGImage {
+        // WebKit can return a transparent frame while uploading a decoded CSS mask.
+        // Only the paper and composite must be opaque at the center.
+        for attempt in 0...3 {
+            let image = try await capture(preview: preview)
+            guard paper else { return image }
+            let center = CGRect(x: image.width / 2, y: image.height / 2, width: 1, height: 1)
+            if let pixel = image.cropping(to: center), RGBABitmap(pixel)?.pixels.last == 255 { return image }
+            if attempt < 3 { try await Task.sleep(for: .milliseconds(20)) }
+        }
+        throw RenderError.snapshotFailed
+    }
+
+    private func capture(preview: Bool) async throws -> CGImage {
         guard let view = webView else { throw RenderError.snapshotFailed }
         let config = WKSnapshotConfiguration()
         let divisor = preview ? Self.exportScale : 1
@@ -549,6 +592,9 @@ public final class CardRenderer: NSObject, WKNavigationDelegate {
       });
       var card = document.querySelector('.card');
       if (card) { var c = card.getBoundingClientRect(); rects.card = [c.left, c.top, c.width, c.height]; }
+      if (rects.image && rects.card && card.closest('.notebook')) {
+        card.style.setProperty('--rule-offset', (rects.card[1] - rects.image[1]) + 'px');
+      }
       return JSON.stringify({ size: Math.round(size), droppedSubhead: dropped, truncated: truncated, rects: rects, sizes: sizes });
     })()
     """#

@@ -1,5 +1,27 @@
 import Foundation
 
+public enum CardTreatment: String, Codable, CaseIterable, Sendable {
+    case none, torn, notebook, photocopy
+
+    public var shortLabel: String {
+        switch self {
+        case .none: return "None"
+        case .torn: return "Torn"
+        case .notebook: return "Ruled"
+        case .photocopy: return "Copy"
+        }
+    }
+
+    public var label: String {
+        switch self {
+        case .none: return "None"
+        case .torn: return "Torn Newsprint"
+        case .notebook: return "Notebook"
+        case .photocopy: return "Photocopy"
+        }
+    }
+}
+
 public enum CardTheme: String, Codable, CaseIterable, Sendable {
     case light, dark
 }
@@ -107,6 +129,16 @@ public struct CardOptions: Codable, Equatable, Sendable {
     /// Card shape applies independently of the optional photo crop.
     public var cardShape: CardShape = .wide
     public var photoShape: PhotoShape = .full
+    // Read the original checkbox from existing styles. New cards start clean.
+    private var tornPaper: Bool?
+    private var paperStyle: CardTreatment?
+    public var treatment: CardTreatment {
+        get { paperStyle ?? (tornPaper == true ? .torn : .none) }
+        set {
+            tornPaper = nil
+            paperStyle = newValue == .none ? nil : newValue
+        }
+    }
     /// Alignments picked by hand. Missing means the template's own (see `alignment(of:)`).
     public var alignments: [CardElement: CardAlignment] = [:]
 

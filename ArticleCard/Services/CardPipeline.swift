@@ -251,7 +251,7 @@ public final class CardPipeline {
     public func psd(_ card: PreparedCard, options: CardOptions) async throws -> Data {
         let (content, _) = card.content(options)
         let (composite, layers) = try await renderer.renderLayers(content, options: options)
-        return try PSDExporter.data(composite: composite, layers: layers.map { PSDExporter.Layer(name: $0.name, image: $0.image) })
+        return try PSDExporter.data(composite: composite, layers: layers)
     }
 
     /// "nytimes-senate-passes-sweeping-budget-bill" (+ "-dark" for the dark card).

@@ -40,6 +40,7 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$APP/Contents/Frameworks"
 cp -X "$BIN_DIR/ArticleCardApp" "$APP/Contents/MacOS/ArticleCard"
 # The card template: edit these to change the look of the card.
+cp -X ArticleCard/Resources/{clipping,binding,toner,fold-copy}.png "$APP/Contents/Resources/"
 cp -X ArticleCard/Resources/card.html ArticleCard/Resources/card.css ArticleCard/Resources/lookalike-fonts.json "$APP/Contents/Resources/"
 [ -f scripts/AppIcon.icns ] && cp -X scripts/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
 
