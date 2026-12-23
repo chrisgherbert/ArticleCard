@@ -198,7 +198,7 @@ Off by default. Adding the `DEVELOPER_ID_*` and `NOTARY_*` secrets listed at the
 
 Run `scripts/build-preview.sh` to make `build/Article Card Preview.app`. This local build uses a separate app identifier, library and preferences. Use Settings → Library to import an exported publication library. Automatic updates are disabled for this build.
 
-Paste a link or choose **Enter Manually**. Use the sidebar button to manage publications. The welcome screen lists recently used saved publications, or the most recently saved ones until you have used one.
+Paste a link or choose **Enter Manually**. If you have saved publications, select one from the menu to use its logo and fonts, or choose **Blank Card**. Use the sidebar to manage saved publications.
 
 - **Content** has the article text, publication name and available photo options. Under **Logo**, choose a local PNG, SVG, JPEG, WebP or GIF up to 3 MB. Toggle **Use custom logo on this card** to compare with the original. The selected file keeps its colors in both themes and is excluded from library saves.
 - **Design** has the theme, custom colors, typography, saved styles and publication logo. Choose **Add Drop Shadow to Logo** for a shadow that follows the logo or publication lettering. The shadow is black in Light mode and white in Dark mode. A style stores the theme, logo shadow, colors, manual font choices and sizes locally. Automatic fonts still follow the publication.

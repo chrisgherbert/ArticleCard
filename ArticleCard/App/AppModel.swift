@@ -14,13 +14,6 @@ final class AppModel: ObservableObject {
     @Published private(set) var isManual = false
 
     @Published private(set) var cardID = UUID()
-    @Published private(set) var recentDomains = UserDefaults.standard.stringArray(forKey: "recentDomains") ?? []
-
-    private func remember(_ domain: String) {
-        guard !domain.isEmpty else { return }
-        recentDomains = [domain] + recentDomains.filter { $0 != domain }.prefix(4)
-        UserDefaults.standard.set(recentDomains, forKey: "recentDomains")
-    }
 
     // Preview
     @Published private(set) var preview: NSImage?
@@ -167,7 +160,6 @@ final class AppModel: ObservableObject {
         elementRects = [:]
         customLogoError = ""
         card = prepared
-        if let publication = prepared.publication { remember(publication.domain) }
         isManual = manual
         var fresh = CardOptions()
         typographyDomain = prepared.article.domain
@@ -690,7 +682,6 @@ final class AppModel: ObservableObject {
             let entry = try pipeline.saveToLibrary(&next)
             card = next
             refreshLibrary()
-            remember(entry.domain)
             selection = entry.domain
             libraryMessage = ""
             status = "Saved \(entry.name) to the library."
@@ -733,7 +724,6 @@ final class AppModel: ObservableObject {
             do {
                 let entry = try await library.saveLogo(domain: domain, name: name, imageData: data)
                 refreshLibrary()
-                remember(entry.domain)
                 selection = entry.domain
                 libraryMessage = ""
                 reloadSavedLogo(for: entry.domain)

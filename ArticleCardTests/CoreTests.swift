@@ -120,6 +120,23 @@ import Testing
         return ImageTools.pngData(ctx.makeImage()!)!
     }
 
+    @MainActor @Test func manualEntryUsesSelectedPublicationOrStartsBlank() async throws {
+        let library = tempLibrary()
+        let pipeline = CardPipeline(library: library)
+        let saved = try await library.saveLogo(domain: "example.com", name: "The Ledger",
+                                               imageData: samplePNG(), dark: false)
+        try library.setFont(domain: saved.domain, headline: "Charter", body: "Helvetica Neue")
+        let card = await pipeline.prepareManual(link: nil, domain: saved.domain)
+        #expect(card.article.publicationName == "The Ledger")
+        #expect(card.article.url == nil && card.article.headline.isEmpty)
+        #expect(card.logoForLight != nil)
+        #expect(card.headlineFont.family == "Charter")
+        #expect(card.bodyFont.family == "Helvetica Neue")
+        let blank = await pipeline.prepareManual(link: nil)
+        #expect(blank.article.publicationName.isEmpty && blank.publication == nil)
+        #expect(blank.logoForLight == nil && blank.logoForDark == nil)
+    }
+
     @MainActor @Test func customLogoIsReversibleAndCardOnly() async throws {
         let library = tempLibrary()
         let pipeline = CardPipeline(library: library)

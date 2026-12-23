@@ -60,29 +60,35 @@ struct CardEditorView: View {
                         }
                         if !model.status.isEmpty { Text(model.status).foregroundStyle(.secondary) }
                     }
-                    Button("Enter Manually") { model.startManual() }.buttonStyle(.link).disabled(model.isLoading)
-                    let recent = model.recentDomains.compactMap { domain in model.publications.first { $0.domain == domain } }
-                    let items = recent.isEmpty ? model.publications.sorted { $0.savedAt > $1.savedAt } : recent
-                    if !items.isEmpty {
-                        Divider().padding(.top, 10)
-                        Text(recent.isEmpty ? "Saved Publications" : "Recent Publications").font(.headline)
-                        HStack(spacing: 12) {
-                            ForEach(items.prefix(3)) { publication in
-                                Button {
-                                    model.startManual(domain: publication.domain)
-                                } label: {
-                                    VStack {
-                                        LogoThumbnail(data: model.library.thumbnailData(publication))
-                                        Text(publication.name).lineLimit(1)
-                                    }.frame(maxWidth: .infinity).padding(6)
-                                }.help("Start a manual card for " + publication.name)
-                            }
-                        }.disabled(model.isLoading)
-                    }
+                    manualEntry.disabled(model.isLoading)
                 }
                 .frame(maxWidth: 500).padding(30)
                 .frame(maxWidth: .infinity, minHeight: geo.size.height)
             }
+        }
+    }
+
+    @ViewBuilder private var manualEntry: some View {
+        if model.publications.isEmpty {
+            Button("Enter Manually") { model.startManual() }.buttonStyle(.link)
+        } else {
+            Menu("Enter Manually") {
+                if let url = CardPipeline.parseLink(model.link) {
+                    Button("Use \(Domain.normalise(url))") { model.startManual() }
+                }
+                Button("Blank Card") {
+                    model.link = ""
+                    model.startManual()
+                }
+                Section("Saved Publications") {
+                    ForEach(model.publications) { publication in
+                        Button(publication.name) { model.startManual(domain: publication.domain) }
+                    }
+                }
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.visible)
+            .fixedSize()
         }
     }
 
@@ -105,8 +111,7 @@ struct CardEditorView: View {
                         .foregroundStyle(.red)
                         .font(.callout)
                     if model.offerManual {
-                        Button("Type the Fields by Hand") { model.startManual() }
-                            .controlSize(.small)
+                        manualEntry.controlSize(.small)
                     }
                 }
             }
