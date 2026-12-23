@@ -32,6 +32,34 @@ struct StyleControls: View {
         }
     }
 
+    private func shades(_ label: String, _ key: String) -> some View {
+        LabeledContent(label) {
+            HStack(spacing: 5) {
+                ForEach(StandardStyle.Ink.allCases, id: \.self) { ink in
+                    let rgb = ink.rgb(model.options.theme)
+                    let selected = model.options.effectiveColors[key] == rgb
+                    Button {
+                        var inks = model.options.standardInks ?? [:]
+                        inks[key] = ink
+                        model.setStandardInks(inks)
+                    } label: {
+                        Circle()
+                            .fill(Color(.sRGB, white: Double(rgb & 255) / 255, opacity: 1))
+                            .overlay(Circle().strokeBorder(.secondary.opacity(0.4)))
+                            .frame(width: 19, height: 19)
+                            .padding(3)
+                            .overlay(Circle().strokeBorder(selected ? Color.accentColor : .clear, lineWidth: 2))
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("\(label), \(ink.rawValue) contrast")
+                    .accessibilityAddTraits(selected ? .isSelected : [])
+                    .help(String(format: "#%06X", rgb))
+                }
+            }
+        }
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             Button {
@@ -52,11 +80,19 @@ struct StyleControls: View {
             .accessibilityValue(colorsExpanded ? "Expanded" : "Collapsed")
             if colorsExpanded {
                 VStack(spacing: 8) {
-                    ColorPicker("Card", selection: color("card-bg", 0xffffff, 0x131313), supportsOpacity: false)
-                    ColorPicker("Headline", selection: color("text", 0x121212, 0xf4f4f4), supportsOpacity: false)
-                    ColorPicker("Subhead", selection: color("text-soft", 0x3d3d3d, 0xcfcfcf), supportsOpacity: false)
-                    ColorPicker("Secondary text", selection: color("text-muted", 0x6b6b6b, 0x9a9a9a), supportsOpacity: false)
-                    Button("Reset Colors") { model.setColors(nil) }.disabled(model.options.colors == nil)
+                    if model.options.editorial {
+                        shades("Headline", "text")
+                        shades("Subhead", "text-soft")
+                        shades("Secondary text", "text-muted")
+                        Button("Reset Colors") { model.setStandardInks(nil) }
+                            .disabled(model.options.standardInks == nil)
+                    } else {
+                        ColorPicker("Card", selection: color("card-bg", 0xffffff, 0x131313), supportsOpacity: false)
+                        ColorPicker("Headline", selection: color("text", 0x121212, 0xf4f4f4), supportsOpacity: false)
+                        ColorPicker("Subhead", selection: color("text-soft", 0x3d3d3d, 0xcfcfcf), supportsOpacity: false)
+                        ColorPicker("Secondary text", selection: color("text-muted", 0x6b6b6b, 0x9a9a9a), supportsOpacity: false)
+                        Button("Reset Colors") { model.setColors(nil) }.disabled(model.options.colors == nil)
+                    }
                 }
                 .padding(.horizontal, 10)
                 .padding(.bottom, 12)
@@ -101,7 +137,7 @@ struct StandardStylePicker: View {
             LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
                 ForEach(StandardStyle.allCases, id: \.self) { style in
                     let selected = model.options.standardStyle == style
-                    let palette = style.design.palette(model.options.theme)
+                    let light = model.options.theme == .light
                     Button {
                         model.standardStyle.wrappedValue = style
                     } label: {
@@ -111,8 +147,8 @@ struct StandardStylePicker: View {
                             Text(style.rawValue).font(.caption.weight(.medium))
                         }
                         .frame(maxWidth: .infinity).padding(.vertical, 6)
-                        .foregroundStyle(color(palette["text"] ?? 0))
-                        .background(color(palette["card-bg"] ?? 0xffffff), in: RoundedRectangle(cornerRadius: 8))
+                        .foregroundStyle(color(light ? 0x161616 : 0xf4f4f4))
+                        .background(color(light ? 0xffffff : 0x131313), in: RoundedRectangle(cornerRadius: 8))
                         .overlay {
                             RoundedRectangle(cornerRadius: 8).strokeBorder(selected ? Color.accentColor : .secondary.opacity(0.3), lineWidth: selected ? 2 : 1)
                         }
@@ -128,7 +164,7 @@ struct StandardStylePicker: View {
             }
             let design = model.options.standardStyle.design
             Text("\(design.headline.family) / \(design.body.family)").font(.caption).foregroundStyle(.secondary)
-            if model.options.colors != nil || !model.options.sizes.isEmpty {
+            if model.options.standardInks != nil || !model.options.sizes.isEmpty {
                 Button("Reset Sizes and Colors to Preset") { model.resetDesignOverrides() }
                     .controlSize(.small)
             }

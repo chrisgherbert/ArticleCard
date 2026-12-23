@@ -80,10 +80,15 @@ public struct CardOptions: Codable, Equatable, Sendable {
         set { preset = newValue == .traditional ? nil : newValue }
     }
     public var standardDesign: StandardStyle.Design? { editorial ? standardStyle.design : nil }
+    public var standardInks: [String: StandardStyle.Ink]?
     public var effectiveColors: [String: UInt32] {
-        var palette = standardDesign?.palette(theme) ?? [:]
-        palette.merge(colors ?? [:]) { _, manual in manual }
-        return palette
+        guard let design = standardDesign else { return colors ?? [:] }
+        let defaults: [String: StandardStyle.Ink] = [
+            "text": design.headlineInk, "text-soft": design.subheadInk, "text-muted": .muted
+        ]
+        return defaults.reduce(into: [:]) { result, item in
+            result[item.key] = (standardInks?[item.key] ?? item.value).rgb(theme)
+        }
     }
 
     public var hasLightBackground: Bool {

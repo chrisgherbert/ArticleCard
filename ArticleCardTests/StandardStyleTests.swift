@@ -19,7 +19,14 @@ struct StandardStyleTests {
                 options.standardStyle = style
                 options.theme = theme
                 let palette = options.effectiveColors
-                let bg = luminance(try #require(palette["card-bg"]))
+                #expect(palette["card-bg"] == nil)
+                let bg = luminance(theme == .light ? 0xffffff : 0x131313)
+                for ink in StandardStyle.Ink.allCases {
+                    let rgb = ink.rgb(theme)
+                    #expect(rgb == (rgb & 255) * 0x010101)
+                    let fg = luminance(rgb)
+                    #expect((max(bg, fg) + 0.05) / (min(bg, fg) + 0.05) >= 4.5)
+                }
                 for key in ["text", "text-soft", "text-muted"] {
                     let fg = luminance(try #require(palette[key]))
                     let contrast = (max(bg, fg) + 0.05) / (min(bg, fg) + 0.05)
@@ -28,9 +35,32 @@ struct StandardStyleTests {
                 let data = try JSONEncoder().encode(options)
                 #expect(try JSONDecoder().decode(CardOptions.self, from: data) == options)
                 options.colors = ["text": 0x123456]
-                #expect(options.effectiveColors["text"] == 0x123456)
+                #expect(options.effectiveColors == palette)
+                options.standardInks = ["text": .soft]
+                #expect(options.effectiveColors["text"] == StandardStyle.Ink.soft.rgb(theme))
+                let saved = try JSONEncoder().encode(options)
+                #expect(try JSONDecoder().decode(CardOptions.self, from: saved) == options)
                 options.editorial = false
                 #expect(options.effectiveColors == ["text": 0x123456])
+            }
+        }
+    }
+
+    @MainActor @Test func literaryUsesRealItalicForSubheadOnly() throws {
+        let face = try #require(StandardStyle.literary.design.subheadFace)
+        #expect(face.italic && face.family == "Baskerville")
+        #expect(FontResolver.closestWeight(face.family, to: face.weight, italic: true) == face.weight)
+        var options = CardOptions()
+        options.editorial = true
+        for style in StandardStyle.allCases {
+            options.standardStyle = style
+            let content = PreparedCard(article: Article()).content(options).content
+            let html = try CardRenderer.html(content, options: options)
+            #expect(html.contains("--subhead-style: italic;") == (style == .literary))
+            #expect(!content.headlineFont.italic && !content.bodyFont.italic)
+            if style == .literary {
+                #expect(html.contains("--subhead-font: \"Baskerville\""))
+                #expect(content.bodyFont.family == "Gill Sans")
             }
         }
     }

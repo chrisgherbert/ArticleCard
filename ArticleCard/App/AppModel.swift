@@ -252,12 +252,17 @@ final class AppModel: ObservableObject {
         var next = options
         next.theme = style.theme
         next.logoShadow = style.logoShadow
-        next.colors = style.colors
+        if style.editorial { next.standardInks = style.standardInks }
+        else { next.colors = style.colors }
         next.sizes = style.sizes
         next.fonts = style.fonts
         next.editorial = style.editorial
         next.standardStyle = style.standardStyle
         apply(card, next, undoName: "Apply Style")
+    }
+
+    func setStandardInks(_ inks: [String: StandardStyle.Ink]?) {
+        option(\.standardInks, "Change Text Shades").wrappedValue = inks
     }
 
     func setColors(_ colors: [String: UInt32]?) {
@@ -288,7 +293,7 @@ final class AppModel: ObservableObject {
     func resetDesignOverrides() {
         var next = options
         next.sizes = [:]
-        next.colors = nil
+        next.standardInks = nil
         apply(card, next, undoName: "Reset Sizes and Colors")
     }
 

@@ -227,10 +227,18 @@ public final class CardRenderer: NSObject, WKNavigationDelegate {
     private nonisolated static func overrides(_ options: CardOptions, showImage: Bool) -> String {
         var lines: [String] = []
         if let design = options.standardDesign {
+            if let face = design.subheadFace {
+                lines += [
+                    "--subhead-font: \"\(cssName(face.family))\", var(--body-font);",
+                    "--subhead-weight: \(face.weight);",
+                    "--subhead-style: \(face.italic ? "italic" : "normal");"
+                ]
+            }
             let widePhoto = showImage && options.cardShape == .wide
             let cap = showImage ? design.photoMax + (widePhoto ? 0 : 4) : design.maxSize
             let subhead = design.subhead - (widePhoto ? 4 : (showImage ? 2 : 0))
             lines += [
+                "--stack-gap: \(design.spacing)px;", "--subhead-wrap: balance;",
                 "--preset-max: \(cap);", "--headline-leading: \(design.leading);",
                 "--headline-tracking: \(design.tracking);", "--subhead-size: \(subhead)px;",
                 "--meta-size: \(design.meta)px;", "--credit-size: \(design.credit)px;",

@@ -659,7 +659,9 @@ struct OptionsPanel: View {
             if element == .logo {
                 Text("Logo")
             } else if let design = model.options.standardDesign {
-                LabeledContent(element.label, value: element == .headline ? design.headline.family : design.body.family)
+                let face = element == .headline ? design.headline
+                    : (element == .subhead ? design.subheadFace ?? design.body : design.body)
+                LabeledContent(element.label, value: face.family + (face.italic ? " Italic" : ""))
             } else {
                 Picker(element.label, selection: model.font(element)) {
                     Text("Automatic (\(model.automaticFont(element)))").tag("")

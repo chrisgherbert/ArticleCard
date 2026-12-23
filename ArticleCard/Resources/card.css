@@ -172,7 +172,7 @@ html, body {
   flex: none;
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: var(--stack-gap, 20px);
 }
 
 h1 {
@@ -194,12 +194,12 @@ h1 {
 #subhead {
   margin: 0;
   font-family: var(--subhead-font, var(--body-font));
-  font-weight: var(--body-weight, 400);
-  font-style: var(--body-style, normal);
+  font-weight: var(--subhead-weight, var(--body-weight, 400));
+  font-style: var(--subhead-style, var(--body-style, normal));
   font-size: var(--subhead-size, 31px);
   line-height: 1.32;
   color: var(--text-soft);
-  text-wrap: pretty;
+  text-wrap: var(--subhead-wrap, pretty);
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: var(--subhead-lines);

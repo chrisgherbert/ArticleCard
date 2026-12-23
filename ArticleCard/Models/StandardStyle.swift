@@ -1,13 +1,29 @@
 import Foundation
 
-/// Base values for automatic sizing. Explicit size and color choices take precedence.
+/// Base values for automatic sizing. The theme supplies the background.
 public enum StandardStyle: String, CaseIterable, Codable, Sendable {
     case traditional = "Traditional", modern = "Modern", literary = "Literary", bulletin = "Bulletin"
+
+    /// Ordered by emphasis so a saved choice stays legible in either theme.
+    public enum Ink: String, CaseIterable, Codable, Sendable {
+        case strongest, strong, medium, soft, muted
+
+        public func rgb(_ theme: CardTheme) -> UInt32 {
+            switch self {
+            case .strongest: return theme == .light ? 0x000000 : 0xffffff
+            case .strong: return theme == .light ? 0x161616 : 0xf4f4f4
+            case .medium: return theme == .light ? 0x363636 : 0xdadada
+            case .soft: return theme == .light ? 0x505050 : 0xbfbfbf
+            case .muted: return theme == .light ? 0x696969 : 0xa5a5a5
+            }
+        }
+    }
 
     public struct Design: Sendable {
         public let headline: ResolvedFont
         public let body: ResolvedFont
         public let previewFace: String
+        public private(set) var subheadFace: ResolvedFont? = nil
         let maxSize: Int
         let photoMax: Int
         let subhead: Int
@@ -15,44 +31,39 @@ public enum StandardStyle: String, CaseIterable, Codable, Sendable {
         let credit: Int
         let leading: String
         let tracking: String
-        let light: [UInt32]
-        let dark: [UInt32]
-
-        public func palette(_ theme: CardTheme) -> [String: UInt32] {
-            Dictionary(uniqueKeysWithValues: zip(["card-bg", "text", "text-soft", "text-muted"],
-                                                 theme == .light ? light : dark))
-        }
+        let spacing: Int
+        let headlineInk: Ink
+        let subheadInk: Ink
     }
 
     public var design: Design {
-        func face(_ family: String, _ weight: Int, italic: Bool = false) -> ResolvedFont {
-            ResolvedFont(wanted: "", family: family, weight: weight, italic: italic, match: .system)
+        func face(_ family: String, _ weight: Int) -> ResolvedFont {
+            ResolvedFont(wanted: "", family: family, weight: weight, match: .system)
         }
         switch self {
         case .traditional:
             return Design(headline: face("Charter", 700), body: face("Helvetica Neue", 400),
-                          previewFace: "Charter-Bold", maxSize: 92, photoMax: 66,
-                          subhead: 32, meta: 26, credit: 19, leading: "1.10", tracking: "-0.012em",
-                          light: [0xfffcf5, 0x211e1a, 0x403b35, 0x69584b],
-                          dark: [0x211f1c, 0xfff9ee, 0xe0d8cc, 0xcebb9e])
+                          previewFace: "Charter-Bold", maxSize: 90, photoMax: 66,
+                          subhead: 33, meta: 25, credit: 19, leading: "1.08", tracking: "-0.012em",
+                          spacing: 20, headlineInk: .strong, subheadInk: .medium)
         case .modern:
-            return Design(headline: face("Avenir Next", 700), body: face("Avenir Next", 500),
-                          previewFace: "AvenirNext-Bold", maxSize: 84, photoMax: 60,
-                          subhead: 31, meta: 25, credit: 18, leading: "1.12", tracking: "-0.032em",
-                          light: [0xf3f8fc, 0x102949, 0x314b62, 0x126078],
-                          dark: [0x0a2036, 0xf5faff, 0xc8ddeb, 0x77d9e2])
+            return Design(headline: face("Avenir Next", 600), body: face("Avenir Next", 400),
+                          previewFace: "AvenirNext-DemiBold", maxSize: 86, photoMax: 62,
+                          subhead: 33, meta: 25, credit: 19, leading: "1.11", tracking: "-0.022em",
+                          spacing: 22, headlineInk: .strong, subheadInk: .medium)
         case .literary:
-            return Design(headline: face("Baskerville", 600, italic: true), body: face("Gill Sans", 400),
-                          previewFace: "Baskerville-SemiBoldItalic", maxSize: 98, photoMax: 68,
-                          subhead: 34, meta: 28, credit: 21, leading: "1.12", tracking: "0em",
-                          light: [0xfcf5f1, 0x542238, 0x493d43, 0x805060],
-                          dark: [0x301d29, 0xffeee6, 0xead9db, 0xefb9bd])
+            return Design(headline: face("Baskerville", 400), body: face("Gill Sans", 400),
+                          previewFace: "Baskerville",
+                          subheadFace: ResolvedFont(wanted: "", family: "Baskerville", weight: 400,
+                                                    italic: true, match: .system),
+                          maxSize: 100, photoMax: 72,
+                          subhead: 42, meta: 27, credit: 21, leading: "1.08", tracking: "-0.008em",
+                          spacing: 20, headlineInk: .strongest, subheadInk: .strong)
         case .bulletin:
-            return Design(headline: face("Avenir Next Condensed", 900), body: face("Helvetica Neue", 500),
-                          previewFace: "AvenirNextCondensed-Heavy", maxSize: 102, photoMax: 74,
-                          subhead: 32, meta: 27, credit: 19, leading: "1.04", tracking: "-0.016em",
-                          light: [0xffffff, 0x14171c, 0x303741, 0xa42a18],
-                          dark: [0x15171a, 0xffffff, 0xdde1e6, 0xff997c])
+            return Design(headline: face("Avenir Next Condensed", 700), body: face("Helvetica Neue", 400),
+                          previewFace: "AvenirNextCondensed-Bold", maxSize: 94, photoMax: 68,
+                          subhead: 32, meta: 25, credit: 19, leading: "1.06", tracking: "-0.008em",
+                          spacing: 16, headlineInk: .strongest, subheadInk: .soft)
         }
     }
 }

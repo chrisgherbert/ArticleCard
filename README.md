@@ -68,7 +68,9 @@ A logo that is a single colour is repainted when only the wrong shade is saved, 
 
 ### Fonts
 
-**Design → Typography** offers **Match Publication** for source matching and **Standard Style** for four presets. Traditional combines Charter with Helvetica Neue on warm ivory. Modern uses Avenir Next on cool blue. Literary pairs Baskerville Semibold Italic with Gill Sans on blush. Bulletin pairs Avenir Next Condensed Heavy with Helvetica Neue on white. All four include dark palettes and automatic headline sizing. Manual sizes and colors take priority until you select **Reset Sizes and Colors to Preset**.
+**Design → Typography** offers **Match Publication** for source matching and **Standard Style** for four presets. Traditional pairs Charter Bold with Helvetica Neue. Modern uses Avenir Next Demi Bold and Regular. Literary uses an upright Baskerville headline, a Baskerville Italic subhead and Gill Sans for the byline, date and credit. Bulletin pairs Avenir Next Condensed Bold with Helvetica Neue.
+
+In Standard Style, the theme sets a white or charcoal background. Choose from five grayscale shades for each text role under **Colors**. These choices adapt to the theme and stay separate from custom colors in Match Publication. **Reset Sizes and Colors to Preset** restores automatic sizing and the preset’s text shades.
 
 Select individual installed families under Fonts and Sizes in Match Publication mode. After changing a font or choosing Standard Style, **Save Fonts for Site** remembers that choice for this domain on this Mac. **Reset** clears the local override. These preferences are independent of the shared logo library.
 
