@@ -38,6 +38,7 @@ public struct PageSnapshot: Codable, Equatable, Sendable {
     public var logos: [Logo] = []
     public var leadText: String = ""
     public var statusCode: Int = 0
+    public var siteMessage: String?
 
     public init() {}
 }
@@ -45,14 +46,16 @@ public struct PageSnapshot: Codable, Equatable, Sendable {
 public enum FetchError: LocalizedError, Equatable {
     case invalidLink(LinkError)
     case timedOut
-    case blocked(String)
+    case pageMessage(String)
+    case missingMetadata
     case failed(String)
 
     public var errorDescription: String? {
         switch self {
         case .invalidLink(let e): return e.errorDescription
         case .timedOut: return "The page took too long to load."
-        case .blocked(let why): return "The site blocked the page (\(why))."
+        case .pageMessage(let message): return message
+        case .missingMetadata: return "The page loaded, but Article Card couldn’t find an article title or metadata."
         case .failed(let why): return "The page could not be loaded: \(why)"
         }
     }
@@ -114,8 +117,7 @@ public final class PageFetcher: NSObject, WKNavigationDelegate, WKUIDelegate {
             snapshot = try await read(view)
         }
         snapshot.statusCode = statusCode
-        if snapshot.statusCode == 404 || snapshot.statusCode == 410 { throw FetchError.failed("the page was not found.") }
-        if let reason = Self.blockReason(snapshot) { throw FetchError.blocked(reason) }
+        if let error = Self.pageError(snapshot) { throw error }
         return snapshot
     }
 
@@ -150,20 +152,30 @@ public final class PageFetcher: NSObject, WKNavigationDelegate, WKUIDelegate {
         return try await view.evaluateJavaScript(Self.fixtureScript) as? String ?? ""
     }
 
-    static func blockReason(_ s: PageSnapshot) -> String? {
+    static func pageError(_ s: PageSnapshot) -> FetchError? {
+        let host = URL(string: s.url)?.host ?? "Website"
+        let status = s.statusCode
         let title = s.title.lowercased()
         let walls = ["access denied", "just a moment", "attention required", "are you a robot", "captcha",
                      "pardon our interruption", "unusual activity", "access to this page has been denied",
                      "verify you are human", "robot check", "403 forbidden", "request blocked", "security check"]
-        if let hit = walls.first(where: { title.contains($0) }) { return hit }
-        if s.statusCode == 404 || s.statusCode == 410 { return "the page was not found" }
-        let hasContent = !s.h1.isEmpty || !s.jsonLD.isEmpty || s.meta["og:title"] != nil
-        if [401, 403, 407, 429, 451].contains(s.statusCode) && s.jsonLD.isEmpty && s.meta["og:title"] == nil {
-            return "error \(s.statusCode)"
+        let challenge = walls.contains { title.contains($0) }
+        let hasMetadata = !s.jsonLD.isEmpty || s.meta["og:title"]?.first?.isEmpty == false
+        // A page can contain an unrelated alert alongside a perfectly usable article.
+        if status < 400 && !challenge && (hasMetadata || !s.h1.isEmpty) { return nil }
+        let httpError = status >= 400
+        let summary = httpError ? "HTTP \(status) · \(HTTPURLResponse.localizedString(forStatusCode: status))" : ""
+        let candidates = [s.siteMessage ?? "", httpError ? s.h1 : "", httpError || challenge ? s.title : ""]
+        for candidate in candidates {
+            let text = candidate.prefix(600)
+                .replacingOccurrences(of: #"[\p{Cc}\p{Cf}\s]+"#, with: " ", options: .regularExpression)
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !text.isEmpty, text.lowercased() != host.lowercased() else { continue }
+            let quote = text.count > 180 ? String(text.prefix(179)) + "…" : text
+            let source = httpError ? "\(host) · \(summary)" : host
+            return .pageMessage("\(source)\n“\(quote)”")
         }
-        if s.statusCode >= 400 && !hasContent { return "error \(s.statusCode)" }
-        if !hasContent { return "no article found on the page" }
-        return nil
+        return httpError ? .pageMessage("\(host) · \(summary)") : .missingMetadata
     }
 
     // MARK: - Web view
@@ -530,6 +542,15 @@ public final class PageFetcher: NSObject, WKNavigationDelegate, WKUIDelegate {
         var u = abs(l.getAttribute('href')), size = parseFloat((l.getAttribute('sizes') || '').split('x')[0]) || 0;
         if (/^https?:/i.test(u) && !seen[u]) { seen[u] = 1; out.logos.push({ kind: 'favicon', url: u, svg: '', width: size, height: size }); }
       });
+      // Read visible error notices as plain text. Never dump the response body.
+      var notices = document.querySelectorAll(
+        '[role="alert"],.error-message,#error-message,.error-description,[data-testid="error-message"],' +
+        '.alert-danger,.alert-error,yt-alert-renderer yt-formatted-string,.ytp-error-content-wrap-reason');
+      for (var notice of notices) {
+        if (!vis(notice) || notice.closest('form, nav, footer, aside')) continue;
+        var message = clean(notice.innerText);
+        if (message) { out.siteMessage = message.slice(0, 600); break; }
+      }
       return JSON.stringify(out);
     })()
     """#
