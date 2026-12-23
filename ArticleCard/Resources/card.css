@@ -36,12 +36,16 @@
 }
 
 /*
-  Other card shapes (only used when the card has an image). Each sets the canvas, the card
+  Other card shapes, with or without a photo. Each sets the canvas, the card
   inside it, and how tall the photo may be.
 */
 .shape-4x5 { --canvas-width: 1200px; --canvas-height: 1500px; --card-width: 1056px; --card-height: 1320px; --pad-x: 72px; }
 .shape-3x4 { --canvas-width: 1200px; --canvas-height: 1600px; --card-width: 1056px; --card-height: 1408px; --pad-x: 72px; }
 .shape-1x1 { --canvas-width: 1400px; --canvas-height: 1400px; --card-width: 1232px; --card-height: 1232px; --pad-x: 78px; }
+/* Allow more lines before reducing the type size on taller text-only cards. */
+.shape-4x5 .text-only, .shape-3x4 .text-only { --headline-lines: 7; --subhead-lines: 5; }
+.shape-1x1 .text-only { --headline-lines: 6; --subhead-lines: 4; }
+
 .shape-4x5 .has-image { --image-height: 620px; --headline-max: 70; --headline-lines: 4; --subhead-lines: 3; }
 .shape-3x4 .has-image { --image-height: 640px; --headline-max: 72; --headline-lines: 4; --subhead-lines: 3; }
 .shape-1x1 .has-image { --image-height: 520px; --headline-max: 70; --headline-lines: 4; --subhead-lines: 2; }
@@ -90,6 +94,8 @@ html, body {
   overflow: hidden;
   background: transparent;
   -webkit-font-smoothing: antialiased;
+  /* Only use real font faces. */
+  font-synthesis: none;
   text-rendering: optimizeLegibility;
 }
 
@@ -115,12 +121,23 @@ html, body {
   overflow: hidden;
 }
 
+/* Filter the artwork's alpha, including any transparent gaps in the logo. */
+.logo-shadow .logo,
+.logo-shadow .logo-text {
+  /* The centered pass separates white strokes from the card on every side. */
+  filter: drop-shadow(0 0 1.5px rgba(0, 0, 0, var(--logo-edge-opacity, 0)))
+          drop-shadow(0 3px 4px rgba(0, 0, 0, 0.30));
+}
+
 /* Logo */
 .layer-logo {
   flex: none;
-  height: 60px;
+  height: calc(60px * var(--logo-scale, 1));
   display: flex;
   align-items: center;
+}
+.logo, .logo-text {
+  zoom: var(--logo-scale, 1);
 }
 .logo {
   display: block;
@@ -162,8 +179,8 @@ h1 {
   font-weight: var(--headline-weight, 700);
   font-style: var(--headline-style, normal);
   font-size: var(--headline-size, 72px);
-  line-height: 1.1;
-  letter-spacing: -0.012em;
+  line-height: var(--headline-leading, 1.1);
+  letter-spacing: var(--headline-tracking, -0.012em);
   text-wrap: balance;
   display: -webkit-box;
   -webkit-box-orient: vertical;
@@ -176,6 +193,7 @@ h1 {
   margin: 0;
   font-family: var(--subhead-font, var(--body-font));
   font-weight: var(--body-weight, 400);
+  font-style: var(--body-style, normal);
   font-size: var(--subhead-size, 31px);
   line-height: 1.32;
   color: var(--text-soft);
@@ -223,7 +241,9 @@ figure {
 
 .layer-credit {
   margin-top: 8px;
-  font-family: var(--credit-font, var(--body-font));
+  font-family: var(--credit-font, var(--source-credit-font, var(--body-font)));
+  font-weight: var(--credit-weight, 400);
+  font-style: var(--credit-style, normal);
   font-size: var(--credit-size, 17px);
   line-height: 1.2;
   color: var(--text-muted);
@@ -246,7 +266,14 @@ figure {
 }
 .byline {
   color: var(--text);
-  font-weight: 600;
+  font-family: var(--meta-font, var(--source-byline-font, var(--body-font)));
+  font-weight: var(--byline-weight, 600);
+  font-style: var(--byline-style, normal);
+}
+.date {
+  font-family: var(--meta-font, var(--source-date-font, var(--body-font)));
+  font-weight: var(--date-weight, 400);
+  font-style: var(--date-style, normal);
 }
 .byline + .date::before {
   content: "\00B7";

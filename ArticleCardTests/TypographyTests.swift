@@ -62,6 +62,35 @@ struct TypographyTests {
         #expect(FontResolver.aliases("nyt-cheltenham").contains("Cheltenham"))
     }
 
+    @Test func reloadResolvesCurrentFacesAndExplainsChoices() async throws {
+        let pipeline = CardPipeline(library: LibraryTests().tempLibrary())
+        var article = Article()
+        article.domain = "example.com"
+        article.url = URL(string: "https://example.com/one")
+        article.fonts.headlineFamilies = ["Georgia"]
+        article.fonts.headlineItalic = true
+        article.fonts.bodyFamilies = ["Charter"]
+        article.byline = "Alex"
+        article.fonts.byline = .init(family: "Georgia", weight: "400", style: "normal")
+        let first = await pipeline.prepare(article)
+
+        article.fonts.headlineFamilies = ["Helvetica"]
+        article.fonts.headlineItalic = false
+        article.fonts.headlineWeight = 400
+        article.fonts.bodyFamilies = ["Georgia"]
+        article.fonts.byline = nil
+        article.byline = "Pat"
+        let reload = await pipeline.prepare(article)
+        #expect(reload.article.byline == "Pat")
+        #expect(first.fontDiagnostics.contains("Georgia · 700 italic"))
+        #expect(reload.headlineFont.family == "Helvetica")
+        #expect(!reload.headlineFont.italic && reload.headlineFont.weight == 400)
+        #expect(reload.bodyFont.family == "Georgia")
+        #expect(reload.bylineFont == nil)
+        #expect(reload.fontDiagnostics.contains("No separate font detected"))
+        #expect(!reload.fontDiagnostics.contains("Alex"))
+    }
+
     @Test func explainsSkippedCandidates() async {
         let resolver = FontResolver(cacheFolder: FileManager.default.temporaryDirectory)
         let face = await resolver.resolve(wanted: ["test-private-font", "Georgia", "serif"],
@@ -82,5 +111,21 @@ struct TypographyTests {
         #expect(FontResolver.matches(css.replacingOccurrences(of: "400", with: "200 800"), weight: 625, italic: true))
         #expect(MetadataExtractor.weight("625", fallback: 700) == 625)
         #expect(MetadataExtractor.isSlanted("oblique 12deg"))
+    }
+
+    @Test func editorialStyleReplacesSourceFonts() throws {
+        var card = PreparedCard(article: Article())
+        card.headlineFont.italic = true
+        card.bodyFont.italic = true
+        var options = CardOptions()
+        options.fonts[.headline] = "Didot"
+        let source = try CardRenderer.html(card.content(options).content, options: options)
+        #expect(source.contains("--body-style: italic;"))
+        options.editorial = true
+        let html = try CardRenderer.html(card.content(options).content, options: options)
+        #expect(html.contains("--headline-font: \"Charter\""))
+        #expect(!html.contains("Didot"))
+        #expect(html.contains("--body-style: normal;"))
+        #expect(html.contains("--headline-style: normal;"))
     }
 }
