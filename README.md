@@ -199,7 +199,7 @@ Run `scripts/build-preview.sh` to make `build/Article Card Preview.app`. This lo
 Paste a link or choose **Enter Manually**. Use the sidebar button to manage publications. The welcome screen lists recently used saved publications, or the most recently saved ones until you have used one.
 
 - **Content** has the article text, publication name and available photo options. Under **Logo**, choose a local PNG, SVG, JPEG, WebP or GIF up to 3 MB. Toggle **Use custom logo on this card** to compare with the original. The selected file keeps its colors in both themes and is excluded from library saves.
-- **Design** has the theme, custom colors, typography, saved styles and publication logo. Choose **Add Drop Shadow to Logo** for a shadow that follows the logo or publication lettering. A style stores the theme, logo shadow, colors, manual font choices and sizes locally. Automatic fonts still follow the publication.
+- **Design** has the theme, custom colors, typography, saved styles and publication logo. Choose **Add Drop Shadow to Logo** for a shadow that follows the logo or publication lettering. The shadow is black in Light mode and white in Dark mode. A style stores the theme, logo shadow, colors, manual font choices and sizes locally. Automatic fonts still follow the publication.
 - **Layout** has alignment, card shape, optional photo cropping, snapping and position reset. Select a part in the preview to see its controls.
 
 The strip below the canvas controls zoom and the preview background. Use a trackpad or scroll bars to navigate enlarged previews. Background and zoom have no effect on exports. Drag the PNG into an editor from **Drag Card Out**.

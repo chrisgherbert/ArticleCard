@@ -122,11 +122,13 @@ html, body {
 }
 
 /* Filter the artwork's alpha, including any transparent gaps in the logo. */
+.theme-light { --logo-shadow-rgb: 0, 0, 0; }
+.theme-dark { --logo-shadow-rgb: 255, 255, 255; }
 .logo-shadow .logo,
 .logo-shadow .logo-text {
   /* The centered pass separates white strokes from the card on every side. */
-  filter: drop-shadow(0 0 1.5px rgba(0, 0, 0, var(--logo-edge-opacity, 0)))
-          drop-shadow(0 3px 4px rgba(0, 0, 0, 0.30));
+  filter: drop-shadow(0 0 1.5px rgba(var(--logo-shadow-rgb), var(--logo-edge-opacity, 0)))
+          drop-shadow(0 3px 4px rgba(var(--logo-shadow-rgb), 0.30));
 }
 
 /* Logo */

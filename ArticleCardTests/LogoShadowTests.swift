@@ -87,6 +87,19 @@ struct LogoShadowTests {
         #expect(try sample(png, 60).redComponent == before.redComponent)
         #expect(try sample(layer.image, 15).alphaComponent > 0)
         #expect(try sample(layer.image, 60).alphaComponent == 0)
+
+        // Switch themes on the same card and verify both the PNG and isolated PSD artwork.
+        options.theme = .dark
+        let dark = try await renderer.render(content, options: options)
+        let darkPNG = try #require(ImageTools.cgImage(from: dark.png))
+        let gap = try sample(darkPNG, 60)
+        #expect(try sample(darkPNG, 105).redComponent > gap.redComponent)
+        let (_, darkLayers) = try await renderer.renderLayers(content, options: options)
+        let darkLogo = try #require(darkLayers.first { $0.name == "Logo" })
+        let shadow = try sample(darkLogo.image, 105)
+        #expect(shadow.alphaComponent > 0)
+        #expect(shadow.redComponent > 0.95 && shadow.greenComponent > 0.95 && shadow.blueComponent > 0.95)
+        #expect(try sample(darkLogo.image, 60).alphaComponent == 0)
     }
 
     @Test func whiteLogoKeepsItsColorWhenShadowed() throws {
